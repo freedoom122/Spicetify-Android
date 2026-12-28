@@ -1,4 +1,10 @@
-# Spicetify Android 4.1 · experimental
+# Spicetify Android
+
+## Native Spotify · Verse
+
+For synced lyrics inside Spotify and visual ad filtering, see the [Morphe patch instructions](NATIVE.md). Requires your own stock Spotify 9.2.4.2644 ARM64 APK. This route runs inside the patched Spotify app. It does not require the separate WebView APK.
+
+## Standalone WebView 4.1 · experimental
 
 An independent Android app that opens Spotify's official web player in a dedicated WebView. Unaffiliated with Spotify and the Spicetify team.
 
