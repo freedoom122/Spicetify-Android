@@ -112,6 +112,10 @@ final class WebPlayer extends LinearLayout {
  private boolean onPlayer(){String url=page.getUrl();return url!=null&&playerOrigin(Uri.parse(url));}
  private void message(String s){Toast.makeText(host,s,Toast.LENGTH_SHORT).show();}
  void open(String dest){
+  if("Login".equals(dest)){
+   page.loadUrl("https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F");
+   bringToFront();page.requestFocus();return;
+  }
   String path=dest.equals("Search")?"search":dest.equals("Library")?"collection/playlists":"";
   if(page.getUrl()==null||!path.isEmpty())page.loadUrl("https://open.spotify.com/"+path);
   bringToFront();page.requestFocus();

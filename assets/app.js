@@ -42,7 +42,7 @@ function toggle(key,label){
  return '<div class="row spread"><b>'+label+'</b><button class="switch '+(prefs[key]?'on':'')+'" role="switch" aria-label="'+label+'" aria-checked="'+prefs[key]+'" data-act="'+key+'"></button></div>';
 }
 function settings(){
- view.innerHTML='<h1>Settings</h1><div class="panel">'+toggle('launch','Open player on launch')+'<p>Sign in directly in the player. Use the Plugins button to return here.</p>'+button('spotify','Return to Spotify','primary full')+'</div>'+
+ view.innerHTML='<h1>Settings</h1><div class="panel">'+toggle('launch','Open player on launch')+'<p>Sign in directly in the player. Use the Plugins button to return here.</p>'+button('spotify','Return to Spotify','primary full')+button('Login','Sign in with Spotify')+'</div>'+
  '<h2>Plugins</h2><div class="panel"><h3>Install from GitHub</h3><input id="repo" placeholder="https://github.com/owner/repo" aria-label="GitHub URL" type="url" autocomplete="off">'+button('github','Install from link','primary full')+button('file','Choose a .js file')+
  '<p>Use a public repo or a link to a single file. New plugins start disabled.</p><small>Enabled plugins see the current track and can change colors, display messages or control playback. Only enable code you trust.</small></div>'+
  '<div id="mods"></div><h2>Player</h2><div class="panel"><p>Use Spotify’s email login. Some sign-in methods or protected tracks may be unavailable in Android WebView.</p><small>Plugins use the player’s available controls. Desktop extensions that require direct page access are unsupported.</small></div><p>Spicetify 4.1 · Veyrion</p>';showMods();
@@ -143,7 +143,7 @@ document.addEventListener('click',async e=>{
  const [op,index]=b.dataset.act.split(':');b.disabled=true;
  try{
   if(op==='Settings')render(op);
-  else if(['spotify','Player','Search','Library'].includes(op))await call('spotify',op);
+  else if(['spotify','Login','Player','Search','Library'].includes(op))await call('spotify',op);
   else if(['play','pause','next','previous'].includes(op))await transport(op);
   else if(op==='launch'){
    const value=!prefs[op];await call(op,String(value));prefs[op]=value;

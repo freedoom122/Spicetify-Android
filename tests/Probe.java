@@ -40,14 +40,14 @@ public class Probe extends Instrumentation {
   }while(SystemClock.elapsedRealtime()<until);
   throw new Exception(label);
  }
- private void live(WebView player)throws Exception{
+ private void live(WebView player,WebView local)throws Exception{
   long until=SystemClock.elapsedRealtime()+30000;
   while(SystemClock.elapsedRealtime()<until){
    if("true".equals(js(player,"document.readyState==='complete' && document.links.length>0")))break;
    Thread.sleep(1000);
   }
   note("Landing diagnostic: "+js(player,"JSON.stringify({origin:location.origin,links:document.links.length,unsupported:/browser.{0,30}not supported|unsupported browser/i.test(document.body?.innerText),signIn:!!document.querySelector('[data-testid=login-button],a[href*=login]'),security:window.isSecureContext,eme:typeof navigator.requestMediaKeySystemAccess,error:document.body?.innerText.match(/ERR_[A-Z_]+/)?.[0]})"));
-  runOnMainSync(()->player.loadUrl("https://accounts.spotify.com/en/login"));
+  js(local,"document.querySelector('[data-act=Login]').click()");
   until=SystemClock.elapsedRealtime()+30000;
   while(SystemClock.elapsedRealtime()<until){
    if("true".equals(js(player,"location.hostname==='accounts.spotify.com' && !!document.querySelector('input[type=email],input[name=username],input[autocomplete=username],#login-username')"))){
@@ -83,7 +83,7 @@ public class Probe extends Instrumentation {
    if(views.size()!=2)throw new Exception("expected two WebViews");
    WebView local=views.get(0),player=views.get(1);
    check(local,"window.Device && document.querySelectorAll('#mods .switch').length>=2","two plugin toggles loaded");
-   live(player);
+   live(player,local);
    note("Player status: "+js(player,"JSON.stringify({origin:location.origin,loaded:document.readyState,links:document.links.length,eme:typeof navigator.requestMediaKeySystemAccess,networkError:document.body?.innerText.match(/ERR_[A-Z_]+/)?.[0]})"));
    check(player,"typeof Device==='undefined'","no native interface in remote page");
    String fixture="<html><body><div data-testid='now-playing-bar'><a href='/track/0123456789012345678901'>Test title</a><a href='/artist/test'>Test artist</a></div>"+
@@ -108,8 +108,8 @@ public class Probe extends Instrumentation {
    note("Fixture origin: "+js(player,"location.origin"));
    note("Panel diagnostic: "+js(local,"JSON.stringify({ready,busy,hidden:document.hidden,pending:pending.size,hasItem:!!current?.item,issue})"));
    String adapter;
-   try(InputStream in=getTargetContext().getAssets().open("player.js")){
-    adapter=new Scanner(in,"UTF-8").useDelimiter("\\A").next();
+   try(InputStream in=getTargetContext().getAssets().open("player.js");Scanner scanner=new Scanner(in,"UTF-8")){
+    adapter=scanner.useDelimiter("\\A").next();
    }
    note("Adapter result: "+js(player,"("+adapter+")('now','')"));
    check(local,"document.querySelector('#mini')?.textContent.includes('Test title')","Android player-to-plugin metadata");
