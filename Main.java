@@ -16,15 +16,17 @@ import org.json.*;
 public final class Main extends Activity {
  static final String PKG="com.spotify.music", ORIGIN="https://spice.invalid/";
  private WebView web;
- private Account account;
+ private volatile boolean showSettings;
  private final ExecutorService io=Executors.newFixedThreadPool(3);
  private int picker=-1;
- private volatile boolean signing;
+
  private volatile boolean gone;
  private SharedPreferences store;
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
-  account=new Account(this);store=getSharedPreferences("plugins",0);
+  getSharedPreferences("private",0).edit().clear().apply();
+  showSettings=WebPlayer.SETTINGS.equals(getIntent().getAction());
+  store=getSharedPreferences("plugins",0);
   web=new WebView(this);web.setBackgroundColor(0xff101010);
   setContentView(web);
   web.setOnApplyWindowInsetsListener((v,i)->{
@@ -44,23 +46,36 @@ public final class Main extends Activity {
   });
   web.addJavascriptInterface(new Bridge(),"Device");
   try{web.loadDataWithBaseURL(ORIGIN,Net.read(getAssets().open("index.html"),100000).replace("APP_SOURCE",Net.read(getAssets().open("app.js"),200000)),"text/html","UTF-8",null);}
-  catch(Exception e){finish();}
+  catch(Exception e){finish();return;}
+  if(b==null&&!showSettings&&store.getBoolean("launch",true))player("Player");
+ }
+ @Override protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);
+  if(WebPlayer.SETTINGS.equals(intent.getAction())){
+   showSettings=true;
+   web.evaluateJavascript("window.openSettings && openSettings()",null);
+  }else if(Intent.ACTION_MAIN.equals(intent.getAction())&&store.getBoolean("launch",true))player("Player");
+ }
+ private void player(String page){
+  if(!WebPlayer.open(this,page))
+   android.widget.Toast.makeText(this,"Install Chrome, Samsung Internet or Firefox to use the web player.",1).show();
  }
  @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();web.evaluateJavascript("window.wake && wake()",null);}}
  @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
  @Override public void onBackPressed(){web.evaluateJavascript("window.goBack && goBack()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
- @Override protected void onDestroy(){gone=true;account.cancel();io.shutdownNow();web.destroy();super.onDestroy();}
- void open(String url){runOnUiThread(()->{
-  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
-  catch(Exception e){android.widget.Toast.makeText(this,"No browser available",1).show();}
- });}
+ @Override protected void onDestroy(){gone=true;io.shutdownNow();web.destroy();super.onDestroy();}
  void reply(int id,String value,String error){
   runOnUiThread(()->{if(!gone)web.evaluateJavascript("receive("+id+","+JSONObject.quote(value)+","+JSONObject.quote(error)+")",null);});
+ }
+ private boolean matches(String pkg){
+  if(store.getBoolean("browserControls",false))
+   return WebPlayer.BROWSERS.contains(pkg)&&pkg.equals(store.getString("browser",""));
+  return PKG.equals(pkg);
  }
  MediaController controller(){
   MediaSessionManager m=getSystemService(MediaSessionManager.class);
   for(MediaController c:m.getActiveSessions(new ComponentName(this,Sessions.class)))
-   if(PKG.equals(c.getPackageName()))return c;
+   if(matches(c.getPackageName()))return c;
   return null;
  }
  String local(String op)throws Exception{
@@ -95,31 +110,21 @@ public final class Main extends Activity {
  }
  private String action(String op,String arg)throws Exception{
   switch(op){
-   case "login":try{account.login(this,arg);}finally{signing=false;}return "";
-   case "logout":account.logout();return "";
-   case "status":return Boolean.toString(account.connected());
-   case "dashboard":open(Account.DASH);return "";
-   case "spotify":
-    Intent i=getPackageManager().getLaunchIntentForPackage(PKG);
-    if(i!=null)startActivity(i);else open("https://play.google.com/store/apps/details?id=com.spotify.music");return "";
+   case "spotify":runOnUiThread(()->player(arg));return "";
+   case "preferences":
+    boolean startSettings=showSettings;showSettings=false;
+    return new JSONObject().put("launch",store.getBoolean("launch",true))
+     .put("browserControls",store.getBoolean("browserControls",false)).put("settings",startSettings).toString();
+   case "launch":case "browserControls":
+    store.edit().putBoolean(op,"true".equals(arg)).apply();return "";
    case "access":startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));return "";
-   case "patch":open("https://morphe.software/add-source?github=spicetify/morphe-patches/tree/main");return "";
-   case "manager":open("https://morphe.software/");return "";
    case "github":return Net.plugin(arg).toString();
    case "read":return store.getString("data","[]");
    case "save":if(arg.length()>2000000)throw new IOException("Plugin storage is full");
     if(!store.edit().putString("data",arg).commit())throw new IOException();return "";
-   case "art":
-    if(!arg.matches("https://i\\.scdn\\.co/image/[a-zA-Z0-9]+"))throw new IOException();
-    javax.net.ssl.HttpsURLConnection h=(javax.net.ssl.HttpsURLConnection)new java.net.URL(arg).openConnection();
-    h.setInstanceFollowRedirects(false);h.setConnectTimeout(6000);h.setReadTimeout(6000);
-    try(InputStream input=h.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
-     byte[] b=new byte[4096];int n;while((n=input.read(b))!=-1){if(bytes.size()+n>1000000)throw new IOException();bytes.write(b,0,n);}
-     return "data:image/jpeg;base64,"+android.util.Base64.encodeToString(bytes.toByteArray(),2);
-    }finally{h.disconnect();}
   }
   if(op.startsWith("local-"))return local(op.substring(6));
-  return account.api(op,arg);
+  throw new IOException();
  }
  final class Bridge {
   @JavascriptInterface public void call(int id,String op,String arg){
@@ -132,13 +137,12 @@ public final class Main extends Activity {
      catch(Exception e){picker=-1;reply(id,"","No file picker");}
     });return;
    }
-   if(op.equals("login")){if(signing){reply(id,"","Sign-in already open");return;}signing=true;}
    io.execute(()->{
     try{reply(id,action(op,arg),"");}
     catch(Exception e){
      String msg=e.getMessage();
-     if(msg==null||!msg.matches("HTTP [0-9]{3}|Start a song in Spotify first|Enable playback access in Settings|Enter your 32-character client ID|Sign-in cancelled|File too large|Plugin storage is full|Paste a GitHub file link ending in .js"))
-      msg=op.equals("github")?"Check the public GitHub link or choose a .js file":op.equals("login")?"Check the client ID and redirect URI, then retry":"Couldn’t complete request. Try again.";
+     if(msg==null||!msg.matches("HTTP [0-9]{3}|Start a song in Spotify first|Enable playback access in Settings|File too large|Plugin storage is full|Paste a GitHub file link ending in .js"))
+      msg=op.equals("github")?"Check the public GitHub link or choose a .js file":"Couldn’t complete request. Try again.";
      reply(id,"",msg);
     }
    });

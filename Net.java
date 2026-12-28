@@ -19,28 +19,19 @@ final class Net {
   }
  }
  static String enc(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
- static String random(){
-  byte[] b=new byte[32];new SecureRandom().nextBytes(b);return url64(b);
- }
  static String url64(byte[] b){return Base64.encodeToString(b,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
  static byte[] hash(String s)throws Exception{return MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));}
- static String request(String url,String method,String token,String body,int cap)throws Exception{
+ static String request(String url,int cap)throws Exception{
   HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
   try{
    c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setInstanceFollowRedirects(false);
-   c.setUseCaches(false);c.setRequestMethod(method);c.setRequestProperty("User-Agent","Veyrion-Spicetify/2");
-   if(token!=null)c.setRequestProperty("Authorization","Bearer "+token);
-   if(body!=null){
-    c.setRequestProperty("Content-Type",token==null?"application/x-www-form-urlencoded":"application/json");
-    c.setDoOutput(true);
-    try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}
-   }
+   c.setUseCaches(false);c.setRequestProperty("User-Agent","Veyrion-Spicetify/2");
    int code=c.getResponseCode();
    if(code<200||code>=300)throw new IOException("HTTP "+code);
    return code==204?"":read(c.getInputStream(),cap);
   }finally{c.disconnect();}
  }
- static String get(String url)throws Exception{return request(url,"GET",null,null,1500000);}
+ static String get(String url)throws Exception{return request(url,1500000);}
  static JSONObject plugin(String link)throws Exception{
   URI uri=new URI(link.trim());
   if(!"https".equals(uri.getScheme())||!"github.com".equals(uri.getRawAuthority()))throw new IOException();
@@ -73,7 +64,7 @@ final class Net {
    }
   }
   if(!path.matches("[A-Za-z0-9_./ -]+\\.js")||path.contains("..")||path.startsWith("/"))throw new IOException();
-  String src=request("https://raw.githubusercontent.com/"+repo+"/"+sha+"/"+path.replace(" ","%20"),"GET",null,null,262144);
+  String src=request("https://raw.githubusercontent.com/"+repo+"/"+sha+"/"+path.replace(" ","%20"),262144);
   return descriptor(repo+" / "+path,src,sha);
  }
  static JSONObject descriptor(String name,String src,String sha)throws Exception{

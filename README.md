@@ -1,13 +1,18 @@
-# Spicetify Android
+# Spicetify Android 3.0
 
-Independent Android companion by Veyrion. Spotify or a Spotify Connect device plays the audio. The player, search, library and JavaScript plugins live in this app. No Spotify binaries are distributed. This project is unaffiliated with Spotify and the Spicetify team.
+An independent Android launcher and plugin companion for Spotify’s official web player. Unaffiliated with Spotify and the Spicetify team.
 
-## Connect
+## Listen
 
-- **Phone playback** — Sign in to Spotify and start a song. In this app choose **Use phone playback**, then grant Android notification access if comfortable. Android grants a broad notification permission. The service only queries Spotify media sessions. Android may restrict this permission for sideloaded apps. You can revoke access in system settings.
-- **Account** — For search, playlists, liked songs and remote controls, register your own Web API application in the [Spotify dashboard](https://developer.spotify.com/dashboard) with the exact redirect URI `http://127.0.0.1:8000/callback`. Choose **Connect**, enter the public client ID and continue in your browser. Return to the app after consent. Never paste a client secret. Spotify development access and playback restrictions apply, including Premium for Web API playback. Start a song on the target device first.
-- Disconnect in Settings to clear local credentials. Revoke consent separately in your Spotify account. Account mode takes precedence over phone controls.
-- The list views show the first 40 playlists or liked songs and up to 10 search results. Plugins run while the interface is active. The app does not stream audio itself.
+Open Spicetify and sign in on [Spotify](https://open.spotify.com/). Choose music using the player’s own controls. No developer account, client ID, notification permission or separate Spotify installation is required to open the player. Your browser handles authentication, cookies and protected audio. Use an up-to-date [supported Android browser](https://support.spotify.com/us/article/web-player-help/) such as Chrome, Samsung Internet or Firefox. Browser and account restrictions still apply.
+
+Spicetify opens an Android Custom Tab on launch. Depending on browser support it may open a normal browser tab. Use the sliders icon or the browser menu item **Spicetify settings** where available, or close the tab to return to the companion. You can turn off automatic opening in settings. Search and Library open links on Spotify’s website. To log out, use Spotify’s web player. Version 3 clears any stored 2.0 API credentials on launch.
+
+## Optional controls
+
+The companion can display and control media exposed by Android. For browser controls, enable the switch in Settings and grant Android notification access. This broad permission is optional. The selected browser may expose media from other tabs. When the switch is off, the optional controls only query the standalone Spotify app session. Browser playback may pause when the tab closes or Android suspends the browser.
+
+Plugins run in the companion while its interface is active. They cannot change Spotify’s website or access the login page. Media callbacks depend on the browser exposing a media session and Android granting access.
 
 ## Plugins
 
@@ -22,7 +27,7 @@ Supported worker API:
 - Player.isPlaying(), getProgress(), getDuration(), play(), pause(), togglePlay(), next(), previous()
 - Spicetify.showNotification(text) and Spicetify.setAccent("#rrggbb")
 
-Desktop DOM, React, Cosmos, filesystem, network access, package imports and arbitrary desktop API calls are unsupported. Scripts cannot change Spotify's own UI. Settings links to the separate [Morphe patches](https://github.com/spicetify/morphe-patches) for that purpose.
+Desktop DOM, React, Cosmos, filesystem, network access, package imports and arbitrary desktop API calls are unsupported. Scripts cannot change Spotify's own UI.
 
 ## Build
 
