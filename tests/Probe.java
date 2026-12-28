@@ -1,0 +1,80 @@
+package com.veyrion.spice.test;
+
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.webkit.*;
+import android.view.*;
+import java.util.concurrent.*;
+import java.util.*;
+
+/** Run only on a fresh test emulator. No login, music, or real account data required. */
+public class Probe extends Instrumentation {
+ private final List<WebView> views=new ArrayList<>();
+ private String report="";
+ private void note(String s){
+  report+=s+"\n";
+  android.util.Log.i("SpiceProbe",s);
+  Bundle b=new Bundle();b.putString("stream",s+"\n");sendStatus(1,b);
+ }
+ private void collect(View v){
+  if(v instanceof WebView)views.add((WebView)v);
+  else if(v instanceof ViewGroup){
+   ViewGroup group=(ViewGroup)v;
+   for(int i=0;i<group.getChildCount();i++)collect(group.getChildAt(i));
+  }
+ }
+ private String js(WebView v,String source)throws Exception{
+  BlockingQueue<String> q=new LinkedBlockingQueue<>();
+  runOnMainSync(()->v.evaluateJavascript(source,r->q.offer(String.valueOf(r))));
+  String s=q.poll(60,TimeUnit.SECONDS);
+  if(s==null)throw new Exception("WebView timed out");
+  return s;
+ }
+ private void check(WebView v,String expr,String label)throws Exception{
+  long until=SystemClock.elapsedRealtime()+45000;
+  do{
+   if("true".equals(js(v,"Boolean("+expr+")"))){note("PASS "+label);return;}
+   Thread.sleep(800);
+  }while(SystemClock.elapsedRealtime()<until);
+  throw new Exception(label);
+ }
+ @Override public void onCreate(Bundle b){super.onCreate(b);start();}
+ @Override public void onStart(){
+  int result=Activity.RESULT_CANCELED;
+  try{
+   Intent launch=new Intent(Intent.ACTION_MAIN).setClassName("com.veyrion.spice","com.veyrion.spice.Main").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+   Activity a=startActivitySync(launch);
+   runOnMainSync(()->collect(a.getWindow().getDecorView()));
+   if(views.size()!=2)throw new Exception("expected two WebViews");
+   WebView local=views.get(0),player=views.get(1);
+   check(local,"window.Device && document.querySelectorAll('#mods .switch').length>=2","two plugin toggles loaded");
+   note("Player status: "+js(player,"JSON.stringify({origin:location.origin,loaded:document.readyState,links:document.links.length,eme:typeof navigator.requestMediaKeySystemAccess,networkError:document.body?.innerText.match(/ERR_[A-Z_]+/)?.[0]})"));
+   check(player,"typeof Device==='undefined'","no native interface in remote page");
+   String fixture="<html><body><div data-testid='now-playing-bar'><a href='/track/0123456789012345678901'>Test title</a><a href='/artist/test'>Test artist</a></div>"+
+    "<button data-testid='control-button-playpause' aria-label='Play' onclick='this.setAttribute(&quot;aria-label&quot;,&quot;Pause&quot;)'>Play</button>"+
+    "<button data-testid='control-button-skip-forward' onclick='document.querySelector(&quot;a&quot;).textContent=&quot;Second title&quot;'>Next</button>"+
+    "<span data-testid='playback-duration'>3:20</span><span data-testid='playback-position'>1:14</span></body></html>";
+   runOnMainSync(()->{
+    player.stopLoading();
+    player.loadDataWithBaseURL("https://open.spotify.com/",fixture,"text/html","UTF-8",null);
+   });
+   check(player,"document.body?.innerText.includes('Test title')","local fixture loaded");
+   check(local,"document.querySelector('#mini')?.textContent.includes('Test title')","Android player-to-plugin metadata");
+   js(local,"document.querySelector('#mods .switch').click()");
+   check(player,"document.querySelector('#veyrion-player-accent')?.textContent.includes('#8be9fd')","worker color applied");
+   js(local,"document.querySelector('#mods .switch').click()");
+   check(player,"!document.querySelector('#veyrion-player-accent')","theme removed");
+   js(local,"document.querySelectorAll('#mods .switch')[1].click()");
+   check(local,"document.querySelector('#toast').textContent.includes('Test title')","song change event delivered");
+   Thread.sleep(2200); // Keep the second notice outside the per-plugin throttle.
+   js(local,"document.querySelector('[data-act=next]').click()");
+   check(player,"document.querySelector('a').textContent==='Second title'","next command reached enabled button");
+   check(local,"document.querySelector('#toast').textContent.includes('Second title')","second song change notification");
+   runOnMainSync(()->player.loadDataWithBaseURL("https://accounts.spotify.com/","<input type=password>","text/html","UTF-8",null));
+   check(local,"document.querySelector('#mini').textContent===''","player metadata cleared on login origin");
+   result=Activity.RESULT_OK;
+  }catch(Throwable e){note("FAIL "+e.toString());}
+  Bundle b=new Bundle();b.putString("stream",report);finish(result,b);
+ }
+}
