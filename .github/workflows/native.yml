@@ -1,0 +1,43 @@
+name: Native Spotify patches
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**','.github/workflows/native.yml']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: spicetify/morphe-patches
+          ref: a4741a4f71a01f35c1b99d6a29db5ed12269d05e
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash native/apply.sh upstream
+      - name: Test timing and build native bundle
+        working-directory: upstream
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./gradlew :extensions:extension:testDebugUnitTest --tests '*VerseTest' --no-daemon
+          ./gradlew buildAndroid --no-daemon
+          unzip -Z1 patches/build/libs/patches-*.mpp | grep -Fx classes.dex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verse-Morphe
+          path: |
+            upstream/patches/build/libs/*.mpp
+            upstream/LICENSE
+          if-no-files-found: error
