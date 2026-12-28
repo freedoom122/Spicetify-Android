@@ -7,6 +7,7 @@ import android.webkit.*;
 import android.view.*;
 import java.util.concurrent.*;
 import java.util.*;
+import java.io.*;
 
 /** Run only on a fresh test emulator. No login, music, or real account data required. */
 public class Probe extends Instrumentation {
@@ -89,12 +90,28 @@ public class Probe extends Instrumentation {
     "<button data-testid='control-button-playpause' aria-label='Play' onclick='this.setAttribute(&quot;aria-label&quot;,&quot;Pause&quot;)'>Play</button>"+
     "<button data-testid='control-button-skip-forward' onclick='document.querySelector(&quot;a&quot;).textContent=&quot;Second title&quot;'>Next</button>"+
     "<span data-testid='playback-duration'>3:20</span><span data-testid='playback-position'>1:14</span></body></html>";
+   // Serve a local response at a test URL so the page has an HTTPS origin.
+   // loadDataWithBaseURL can report an opaque origin in Android WebView.
    runOnMainSync(()->{
     player.stopLoading();
-    player.loadDataWithBaseURL("https://open.spotify.com/",fixture,"text/html","UTF-8",null);
+    player.setWebViewClient(new WebViewClient(){
+     @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+      String body="open.spotify.com".equals(r.getUrl().getHost())?fixture:"<input type=password>";
+      return new WebResourceResponse("text/html","UTF-8",new ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+     }
+    });
+    player.loadUrl("https://open.spotify.com/spice-fixture");
    });
    check(player,"document.body?.innerText.includes('Test title')","local fixture loaded");
    tone(player);
+   Thread.sleep(3500);
+   note("Fixture origin: "+js(player,"location.origin"));
+   note("Panel diagnostic: "+js(local,"JSON.stringify({ready,busy,hidden:document.hidden,pending:pending.size,hasItem:!!current?.item,issue})"));
+   String adapter;
+   try(InputStream in=getTargetContext().getAssets().open("player.js")){
+    adapter=new Scanner(in,"UTF-8").useDelimiter("\\A").next();
+   }
+   note("Adapter result: "+js(player,"("+adapter+")('now','')"));
    check(local,"document.querySelector('#mini')?.textContent.includes('Test title')","Android player-to-plugin metadata");
    js(local,"document.querySelector('#mods .switch').click()");
    check(player,"document.querySelector('#veyrion-player-accent')?.textContent.includes('#8be9fd')","worker color applied");
@@ -106,7 +123,7 @@ public class Probe extends Instrumentation {
    js(local,"document.querySelector('[data-act=next]').click()");
    check(player,"document.querySelector('a').textContent==='Second title'","next command reached enabled button");
    check(local,"document.querySelector('#toast').textContent.includes('Second title')","second song change notification");
-   runOnMainSync(()->player.loadDataWithBaseURL("https://accounts.spotify.com/","<input type=password>","text/html","UTF-8",null));
+   runOnMainSync(()->player.loadUrl("https://accounts.spotify.com/spice-fixture"));
    check(local,"document.querySelector('#mini').textContent===''","player metadata cleared on login origin");
    result=Activity.RESULT_OK;
   }catch(Throwable e){note("FAIL "+e.toString());}

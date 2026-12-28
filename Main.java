@@ -18,6 +18,14 @@ public final class Main extends Activity {
  private WebView web;
  private WebPlayer player;
  private boolean inPlayer;
+ private final Handler ticker=new Handler(Looper.getMainLooper());
+ private final Runnable tick=new Runnable(){
+  @Override public void run(){
+   if(gone||web==null)return;
+   web.evaluateJavascript("window.wake && wake()",null);
+   ticker.postDelayed(this,1500);
+  }
+ };
  private final ExecutorService io=Executors.newFixedThreadPool(3);
  private int picker=-1;
 
@@ -65,17 +73,17 @@ public final class Main extends Activity {
  }
  @Override protected void onResume(){
   super.onResume();if(player!=null)player.resume();
-  if(web!=null){web.onResume();web.evaluateJavascript("window.wake && wake()",null);}
+  if(web!=null){web.onResume();ticker.removeCallbacks(tick);ticker.post(tick);}
  }
  @Override protected void onPause(){
-  if(player!=null)player.pause();if(web!=null)web.onPause();super.onPause();
+  ticker.removeCallbacks(tick);if(player!=null)player.pause();if(web!=null)web.onPause();super.onPause();
  }
  @Override public void onBackPressed(){
   if(inPlayer){if(!player.back())settings();}
   else player("Player");
  }
  @Override protected void onDestroy(){
-  gone=true;io.shutdownNow();if(player!=null)player.destroy();web.destroy();super.onDestroy();
+  gone=true;ticker.removeCallbacks(tick);io.shutdownNow();if(player!=null)player.destroy();web.destroy();super.onDestroy();
  }
  void reply(int id,String value,String error){
   runOnUiThread(()->{if(!gone)web.evaluateJavascript("receive("+id+","+JSONObject.quote(value)+","+JSONObject.quote(error)+")",null);});

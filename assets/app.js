@@ -24,7 +24,7 @@ function drawPlayer(){
  $('#mini').innerHTML=t?'<div class="mini row"><div class="grow" data-act="Player"><b class="clip">'+esc(t.name)+'</b><small class="clip">'+esc(artist(t))+'</small></div>'+control(cmd)+control('next')+'</div>':'';
 }
 async function poll(){
- if(!ready||busy||document.hidden)return;
+ if(!ready||busy)return;
  busy=true;const version=epoch;
  try{
   const data=JSON.parse(await call('local-now')||'{}');
@@ -45,7 +45,7 @@ function settings(){
  view.innerHTML='<h1>Settings</h1><div class="panel">'+toggle('launch','Open player on launch')+'<p>Sign in directly in the player. Use the Plugins button to return here.</p>'+button('spotify','Return to Spotify','primary full')+'</div>'+
  '<h2>Plugins</h2><div class="panel"><h3>Install from GitHub</h3><input id="repo" placeholder="https://github.com/owner/repo" aria-label="GitHub URL" type="url" autocomplete="off">'+button('github','Install from link','primary full')+button('file','Choose a .js file')+
  '<p>Use a public repo or a link to a single file. New plugins start disabled.</p><small>Enabled plugins see the current track and can change colors, display messages or control playback. Only enable code you trust.</small></div>'+
- '<div id="mods"></div><h2>Player</h2><div class="panel"><p>Use Spotify’s email login. Some sign-in methods or protected tracks may be unavailable in Android WebView.</p><small>Plugins use the player’s available controls. Desktop extensions that require direct page access are unsupported.</small></div><p>Spicetify 4.0 · Veyrion</p>';showMods();
+ '<div id="mods"></div><h2>Player</h2><div class="panel"><p>Use Spotify’s email login. Some sign-in methods or protected tracks may be unavailable in Android WebView.</p><small>Plugins use the player’s available controls. Desktop extensions that require direct page access are unsupported.</small></div><p>Spicetify 4.1 · Veyrion</p>';showMods();
 }
 function showMods(){
  const box=$('#mods');if(!box)return;
@@ -170,6 +170,6 @@ function wake(){if(ready)poll()}
   }
   for(const m of mods)if(m.on)start(m);
   prefs=JSON.parse(await call('preferences'));
-  ready=true;render('Settings');poll();setInterval(poll,1500);
+  ready=true;render('Settings');poll();
  }catch(e){toast(explain(e))}
 })();
