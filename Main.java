@@ -1,22 +1,23 @@
 package com.veyrion.spice;
 import android.app.*;
 import android.content.*;
-import android.media.*;
-import android.media.session.*;
+import android.widget.*;
+
 import android.net.Uri;
 import android.os.*;
 import android.webkit.*;
-import android.provider.Settings;
 
-import android.graphics.*;
+
+
 import java.io.*;
 import java.util.concurrent.*;
 import org.json.*;
 
 public final class Main extends Activity {
- static final String PKG="com.spotify.music", ORIGIN="https://spice.invalid/";
+ static final String ORIGIN="https://spice.invalid/";
  private WebView web;
- private volatile boolean showSettings;
+ private WebPlayer player;
+ private boolean inPlayer;
  private final ExecutorService io=Executors.newFixedThreadPool(3);
  private int picker=-1;
 
@@ -25,11 +26,13 @@ public final class Main extends Activity {
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
   getSharedPreferences("private",0).edit().clear().apply();
-  showSettings=WebPlayer.SETTINGS.equals(getIntent().getAction());
+
   store=getSharedPreferences("plugins",0);
   web=new WebView(this);web.setBackgroundColor(0xff101010);
-  setContentView(web);
-  web.setOnApplyWindowInsetsListener((v,i)->{
+  FrameLayout root=new FrameLayout(this);
+  root.addView(web);
+  setContentView(root);
+  root.setOnApplyWindowInsetsListener((v,i)->{
    v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
    return i.consumeSystemWindowInsets();
   });
@@ -37,7 +40,7 @@ public final class Main extends Activity {
   w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setAllowUniversalAccessFromFileURLs(false);
   w.setAllowFileAccessFromFileURLs(false);w.setBlockNetworkLoads(true);
   w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-  CookieManager.getInstance().setAcceptCookie(false);
+  CookieManager.getInstance().setAcceptCookie(true);
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
@@ -47,88 +50,71 @@ public final class Main extends Activity {
   web.addJavascriptInterface(new Bridge(),"Device");
   try{web.loadDataWithBaseURL(ORIGIN,Net.read(getAssets().open("index.html"),100000).replace("APP_SOURCE",Net.read(getAssets().open("app.js"),200000)),"text/html","UTF-8",null);}
   catch(Exception e){finish();return;}
-  if(b==null&&!showSettings&&store.getBoolean("launch",true))player("Player");
+  try{player=new WebPlayer(this,Net.read(getAssets().open("player.js"),32000));}
+  catch(Exception e){finish();return;}
+  root.addView(player);
+  if(store.getBoolean("launch",true))player("Player");else settings();
  }
- @Override protected void onNewIntent(Intent intent){
-  super.onNewIntent(intent);
-  if(WebPlayer.SETTINGS.equals(intent.getAction())){
-   showSettings=true;
-   web.evaluateJavascript("window.openSettings && openSettings()",null);
-  }else if(Intent.ACTION_MAIN.equals(intent.getAction())&&store.getBoolean("launch",true))player("Player");
+ void settings(){
+  inPlayer=false;
+  web.bringToFront();web.requestFocus();
+  web.evaluateJavascript("window.openSettings && openSettings()",null);
  }
  private void player(String page){
-  if(!WebPlayer.open(this,page))
-   android.widget.Toast.makeText(this,"Install Chrome, Samsung Internet or Firefox to use the web player.",1).show();
+  inPlayer=true;player.open(page);
  }
- @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();web.evaluateJavascript("window.wake && wake()",null);}}
- @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
- @Override public void onBackPressed(){web.evaluateJavascript("window.goBack && goBack()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
- @Override protected void onDestroy(){gone=true;io.shutdownNow();web.destroy();super.onDestroy();}
+ @Override protected void onResume(){
+  super.onResume();if(player!=null)player.resume();
+  if(web!=null){web.onResume();web.evaluateJavascript("window.wake && wake()",null);}
+ }
+ @Override protected void onPause(){
+  if(player!=null)player.pause();if(web!=null)web.onPause();super.onPause();
+ }
+ @Override public void onBackPressed(){
+  if(inPlayer){if(!player.back())settings();}
+  else player("Player");
+ }
+ @Override protected void onDestroy(){
+  gone=true;io.shutdownNow();if(player!=null)player.destroy();web.destroy();super.onDestroy();
+ }
  void reply(int id,String value,String error){
   runOnUiThread(()->{if(!gone)web.evaluateJavascript("receive("+id+","+JSONObject.quote(value)+","+JSONObject.quote(error)+")",null);});
  }
- private boolean matches(String pkg){
-  if(store.getBoolean("browserControls",false))
-   return WebPlayer.BROWSERS.contains(pkg)&&pkg.equals(store.getString("browser",""));
-  return PKG.equals(pkg);
- }
- MediaController controller(){
-  MediaSessionManager m=getSystemService(MediaSessionManager.class);
-  for(MediaController c:m.getActiveSessions(new ComponentName(this,Sessions.class)))
-   if(matches(c.getPackageName()))return c;
-  return null;
- }
- String local(String op)throws Exception{
-  MediaController c;
-  try{c=controller();}catch(SecurityException ex){throw new IOException("Enable playback access in Settings");}
-  if(c==null)throw new IOException("Start a song in Spotify first");
-  MediaController.TransportControls t=c.getTransportControls();
-  switch(op){
-   case "play":t.play();break;
-   case "pause":t.pause();break;
-   case "next":t.skipToNext();break;
-   case "previous":t.skipToPrevious();break;
-   case "now":
-    MediaMetadata m=c.getMetadata();PlaybackState p=c.getPlaybackState();
-    if(m==null||p==null)return "{}";
-    JSONObject track=new JSONObject().put("name",m.getString(MediaMetadata.METADATA_KEY_TITLE))
-     .put("artist",m.getString(MediaMetadata.METADATA_KEY_ARTIST)).put("uri",m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID))
-     .put("duration_ms",m.getLong(MediaMetadata.METADATA_KEY_DURATION));
-    Bitmap cover=m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-    if(cover==null)cover=m.getBitmap(MediaMetadata.METADATA_KEY_ART);
-    if(cover!=null){
-     ByteArrayOutputStream buf=new ByteArrayOutputStream();
-     Bitmap.createScaledBitmap(cover,320,320,true).compress(Bitmap.CompressFormat.JPEG,85,buf);
-     track.put("cover","data:image/jpeg;base64,"+android.util.Base64.encodeToString(buf.toByteArray(),2));
-    }
-    boolean active=p.getState()==PlaybackState.STATE_PLAYING;
-    return new JSONObject().put("item",track).put("is_playing",active).put("progress_ms",p.getPosition()+
-     (active&&p.getLastPositionUpdateTime()>0?SystemClock.elapsedRealtime()-p.getLastPositionUpdateTime():0)).toString();
-   default:throw new IOException();
-  }
-  return "";
- }
  private String action(String op,String arg)throws Exception{
   switch(op){
-   case "spotify":runOnUiThread(()->player(arg));return "";
-   case "preferences":
-    boolean startSettings=showSettings;showSettings=false;
-    return new JSONObject().put("launch",store.getBoolean("launch",true))
-     .put("browserControls",store.getBoolean("browserControls",false)).put("settings",startSettings).toString();
-   case "launch":case "browserControls":
-    store.edit().putBoolean(op,"true".equals(arg)).apply();return "";
-   case "access":startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));return "";
+   case "preferences":return new JSONObject().put("launch",store.getBoolean("launch",true)).toString();
+   case "launch":store.edit().putBoolean(op,"true".equals(arg)).apply();return "";
+   case "first":
+    if(store.getBoolean("seeded",false))return "no";
+    store.edit().putBoolean("seeded",true).apply();return "yes";
    case "github":return Net.plugin(arg).toString();
    case "read":return store.getString("data","[]");
    case "save":if(arg.length()>2000000)throw new IOException("Plugin storage is full");
     if(!store.edit().putString("data",arg).commit())throw new IOException();return "";
   }
-  if(op.startsWith("local-"))return local(op.substring(6));
+
   throw new IOException();
  }
  final class Bridge {
   @JavascriptInterface public void call(int id,String op,String arg){
    if(gone)return;
+   if(op.startsWith("local-")||op.equals("spotify")||op.equals("accent")||op.equals("notice")){
+    runOnUiThread(()->{
+     if(gone)return;
+     if(op.startsWith("local-")){
+      player.evaluate(op.substring(6),v->{
+       if(op.equals("local-now"))reply(id,v!=null&&v.startsWith("{")&&v.length()<12000?v:"{}","");
+       else reply(id,"","true".equals(v)?"":"This control isn’t available in the player.");
+      });
+      return;
+     }
+     if(op.equals("spotify"))player(arg);
+     if(op.equals("accent"))player.color(arg);
+     if(op.equals("notice")&&inPlayer)
+      Toast.makeText(Main.this,"Plugin · "+arg.substring(0,Math.min(120,arg.length())),Toast.LENGTH_SHORT).show();
+     reply(id,"","");
+    });return;
+   }
    if(op.equals("file")){
     runOnUiThread(()->{
      if(picker!=-1){reply(id,"","Picker already open");return;}
@@ -141,7 +127,7 @@ public final class Main extends Activity {
     try{reply(id,action(op,arg),"");}
     catch(Exception e){
      String msg=e.getMessage();
-     if(msg==null||!msg.matches("HTTP [0-9]{3}|Start a song in Spotify first|Enable playback access in Settings|File too large|Plugin storage is full|Paste a GitHub file link ending in .js"))
+     if(msg==null||!msg.matches("HTTP [0-9]{3}|File too large|Plugin storage is full|Paste a GitHub file link ending in .js"))
       msg=op.equals("github")?"Check the public GitHub link or choose a .js file":"Couldn’t complete request. Try again.";
      reply(id,"",msg);
     }

@@ -1,68 +1,136 @@
 package com.veyrion.spice;
 
 import android.app.*;
-import android.content.*;
-import android.content.pm.ResolveInfo;
 import android.graphics.*;
 import android.net.Uri;
-import android.os.Bundle;
-import java.util.*;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import org.json.*;
+import java.util.Arrays;
 
-final class WebPlayer {
- private static final String EXTRA="android.support.customtabs.extra.";
- private static final String KEY="android.support.customtabs.customaction.";
- static final String SETTINGS="com.veyrion.spice.PLUGINS";
- static final List<String> BROWSERS=Arrays.asList(
-  "com.android.chrome","com.sec.android.app.sbrowser","org.mozilla.firefox","com.brave.browser","com.microsoft.emmx");
- static String path(String page){
-  switch(page){
-   case "Search":return "search";
-   case "Library":return "collection/playlists";
-   default:return "";
-  }
- }
- static boolean open(Activity host,String page){
-  Uri url=Uri.parse("https://open.spotify.com/"+path(page));
-  Intent settings=new Intent(host,Main.class).setAction(SETTINGS)
-    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-  PendingIntent callback=PendingIntent.getActivity(host,1,settings,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-  Bundle options=new Bundle();
-  options.putBinder(EXTRA+"SESSION",null);
-  options.putInt(EXTRA+"TOOLBAR_COLOR",0xff101010);
-  options.putBoolean(EXTRA+"EXTRA_ENABLE_INSTANT_APPS",false);
-  Bundle action=new Bundle();
-  action.putParcelable(KEY+"PENDING_INTENT",callback);
-  action.putString(KEY+"DESCRIPTION","Spicetify settings");
-  action.putInt(KEY+"ID",0);
-  Bitmap icon=Bitmap.createBitmap(72,72,Bitmap.Config.ARGB_8888);
-  Canvas canvas=new Canvas(icon);
-  Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-  paint.setColor(0xff1ed760);paint.setStrokeWidth(6);paint.setStrokeCap(Paint.Cap.ROUND);
-  for(int j=0;j<3;j++){
-   int y=16+j*20;
-   canvas.drawLine(9,y,63,y,paint);
-   canvas.drawCircle(j==1?47:23,y,8,paint);
-  }
-  action.putParcelable(KEY+"ICON",icon);
-  options.putBundle(EXTRA+"ACTION_BUTTON_BUNDLE",action);
-  Bundle menu=new Bundle();
-  menu.putParcelable(KEY+"PENDING_INTENT",callback);
-  menu.putString(KEY+"MENU_ITEM_TITLE","Spicetify settings");
-  options.putParcelableArrayList(EXTRA+"MENU_ITEMS",new ArrayList<>(Collections.singletonList(menu)));
-  List<String> order=new ArrayList<>(BROWSERS);
-  ResolveInfo preferred=host.getPackageManager().resolveActivity(
-    new Intent(Intent.ACTION_VIEW,Uri.parse("https://example.org/")).addCategory(Intent.CATEGORY_BROWSABLE),
-    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-  if(preferred!=null&&preferred.activityInfo!=null&&order.remove(preferred.activityInfo.packageName))
-   order.add(0,preferred.activityInfo.packageName);
-  for(String pkg:order){
-   Intent tab=new Intent(Intent.ACTION_VIEW,url).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg).putExtras(options);
-   try{
-    host.startActivity(tab);
-    host.getSharedPreferences("plugins",0).edit().putString("browser",pkg).apply();
+final class WebPlayer extends LinearLayout {
+ private final WebView page;
+ private final Main host;
+ private final TextView address;
+ private final String adapter;
+ private String accent="";
+ private PermissionRequest pending;
+ private AlertDialog prompt;
+ private boolean failed;
+
+ WebPlayer(Main activity,String source){
+  super(activity);
+  host=activity;
+  adapter=source;
+  setOrientation(VERTICAL);
+  setBackgroundColor(0xff101010);
+  LinearLayout toolbar=new LinearLayout(host);
+  toolbar.setGravity(Gravity.CENTER_VERTICAL);
+  address=new TextView(host);
+  address.setTextColor(0xffeeeeee);
+  address.setTextSize(13);
+  address.setSingleLine(true);
+  address.setPadding(16,0,0,0);
+  toolbar.addView(address,new LayoutParams(0,-2,1));
+  page=new WebView(host);
+  toolbar.addView(button("Reload",v->reload()));
+  toolbar.addView(button("Plugins",v->host.settings()));
+  addView(toolbar,new LayoutParams(-1,-2));
+  addView(page,new LayoutParams(-1,0,1));
+  page.setBackgroundColor(0xff101010);
+  WebSettings w=page.getSettings();
+  w.setJavaScriptEnabled(true);
+  w.setDomStorageEnabled(true);
+  w.setAllowFileAccess(false);
+  w.setAllowContentAccess(false);
+  w.setGeolocationEnabled(false);
+  w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+  w.setJavaScriptCanOpenWindowsAutomatically(false);
+  w.setMediaPlaybackRequiresUserGesture(true);
+  CookieManager.getInstance().setAcceptThirdPartyCookies(page,false);
+  page.setWebViewClient(new WebViewClient(){
+   @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+    if(!r.isForMainFrame())return !"https".equals(r.getUrl().getScheme())&&!"about".equals(r.getUrl().getScheme())&&!"blob".equals(r.getUrl().getScheme());
+    if(allowed(r.getUrl()))return false;
+    message("Stay in the app by using Spotify’s email login.");
     return true;
-   }catch(ActivityNotFoundException|SecurityException ignored){}
+   }
+   @Override public void onPageStarted(WebView v,String url,Bitmap icon){
+    failed=false;
+    dismissPermission();
+    Uri u=Uri.parse(url);
+    if(!allowed(u)){v.stopLoading();address.setText("Page blocked");return;}
+    address.setText(u.getHost());
+   }
+   @Override public void onPageFinished(WebView v,String url){
+    if(!failed&&allowed(Uri.parse(url)))address.setText(Uri.parse(url).getHost());
+    CookieManager.getInstance().flush();
+    applyColor();
+   }
+   @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){
+    if(r.isForMainFrame()){failed=true;address.setText("Page unavailable");}
+   }
+  });
+  page.setWebChromeClient(new WebChromeClient(){
+   @Override public void onPermissionRequest(PermissionRequest r){
+    if(!playerOrigin(r.getOrigin())||!onPlayer()||pending!=null||
+      !Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)){
+     r.deny();return;
+    }
+    pending=r;
+    prompt=new AlertDialog.Builder(host).setTitle("Protected playback")
+     .setMessage("Allow open.spotify.com to use a protected media identifier to play licensed audio?")
+     .setPositiveButton("Allow",(d,b)->{
+      if(pending!=r)return;
+      pending=null;
+      if(onPlayer())r.grant(new String[]{PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID});else r.deny();
+     }).setNegativeButton("Cancel",(d,b)->dismissPermission())
+     .setOnCancelListener(d->dismissPermission()).show();
+   }
+   @Override public void onPermissionRequestCanceled(PermissionRequest r){
+    if(pending==r){pending=null;if(prompt!=null)prompt.dismiss();}
+   }
+  });
+ }
+ private Button button(String text,View.OnClickListener listener){
+  Button b=new Button(host,null,android.R.attr.borderlessButtonStyle);
+  b.setText(text);b.setTextSize(13);b.setAllCaps(false);b.setTextColor(0xff1ed760);
+  b.setOnClickListener(listener);return b;
+ }
+ private void dismissPermission(){
+  PermissionRequest r=pending;pending=null;
+  if(r!=null)r.deny();
+  if(prompt!=null)prompt.dismiss();
+ }
+ private static boolean allowed(Uri u){
+  if(!"https".equals(u.getScheme())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443))return false;
+  String h=u.getHost();
+  return "open.spotify.com".equals(h)||"accounts.spotify.com".equals(h)||"www.spotify.com".equals(h)||"spotify.com".equals(h);
+ }
+ private static boolean playerOrigin(Uri u){return allowed(u)&&"open.spotify.com".equals(u.getHost());}
+ private boolean onPlayer(){String url=page.getUrl();return url!=null&&playerOrigin(Uri.parse(url));}
+ private void message(String s){Toast.makeText(host,s,Toast.LENGTH_SHORT).show();}
+ void open(String dest){
+  String path=dest.equals("Search")?"search":dest.equals("Library")?"collection/playlists":"";
+  if(page.getUrl()==null||!path.isEmpty())page.loadUrl("https://open.spotify.com/"+path);
+  bringToFront();page.requestFocus();
+ }
+ void reload(){if(page.getUrl()==null||!allowed(Uri.parse(page.getUrl())))page.loadUrl("https://open.spotify.com/");else page.reload();}
+ boolean back(){if(!page.canGoBack())return false;page.goBack();return true;}
+ void destroy(){dismissPermission();page.stopLoading();removeView(page);page.destroy();}
+ void resume(){page.onResume();}
+ void pause(){page.onPause();CookieManager.getInstance().flush();}
+ void color(String value){
+  if(!value.isEmpty()&&!value.matches("#[0-9a-fA-F]{6}"))return;
+  accent=value;applyColor();
+ }
+ private void applyColor(){if(onPlayer())evaluate("accent",null);}
+ void evaluate(String op,ValueCallback<String> callback){
+  if(!onPlayer()||!Arrays.asList("now","accent","next","previous","play","pause").contains(op)){
+   if(callback!=null)callback.onReceiveValue("null");return;
   }
-  return false;
+  // Only fixed operations and validated colors cross into the player.
+  page.evaluateJavascript("("+adapter+")("+JSONObject.quote(op)+","+JSONObject.quote(accent)+")",callback);
  }
 }

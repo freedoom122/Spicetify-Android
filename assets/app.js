@@ -10,8 +10,8 @@ const paths={
  next:'M5 5l11 7-11 7z M18 5v14',previous:'M19 5L8 12l11 7z M6 5v14'
 };
 function icon(k){return '<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="'+(['play','pause','next','previous'].includes(k)?'currentColor':'none')+'"><path d="'+paths[k]+'"/></svg>'}
-let seq=0,tab='Player',current=null,mods=[],timer,ready=false,busy=false,issue='',art='',epoch=0;
-let prefs={launch:true,browserControls:false},settingsRequested=false;
+let seq=0,tab='Settings',current=null,mods=[],timer,ready=false,busy=false,issue='',art='',epoch=0;
+let prefs={launch:true,},settingsRequested=false;
 function call(op,arg=''){return new Promise((resolve,reject)=>{pending.set(++seq,{resolve,reject});Device.call(seq,op,arg)})}
 function receive(id,result,error){const p=pending.get(id);if(!p)return;pending.delete(id);error?p.reject(new Error(error)):p.resolve(result)}
 function toast(t){clearTimeout(timer);$('#toast').textContent=String(t).slice(0,200);$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,4200)}
@@ -19,22 +19,9 @@ function explain(e){return e.message}
 function button(act,title,style='full'){return '<button class="'+style+'" data-act="'+act+'">'+title+'</button>'}
 function control(cmd){return '<button aria-label="'+cmd+'" data-act="'+cmd+'" class="'+(['play','pause'].includes(cmd)&&tab==='Player'?'round':'flat')+'">'+icon(cmd)+'</button>'}
 function artist(t){return t.artist||t.artists?.map(a=>a.name).join(', ')||t.owner?.display_name||'Spotify'}
-function time(n){return Math.floor(n/60000)+':'+String(Math.floor(n/1000)%60).padStart(2,'0')}
-function artBox(){return '<div class="art">'+(art?'<img alt="Album cover" src="'+esc(art)+'">':'<b>Spicetify</b>')+'</div>'}
 function drawPlayer(){
  const t=current?.item,cmd=current?.is_playing?'pause':'play';
- $('#mini').innerHTML=t&&tab!=='Player'?'<div class="mini row"><div class="grow" data-act="Player"><b class="clip">'+esc(t.name)+'</b><small class="clip">'+esc(artist(t))+'</small></div>'+control(cmd)+control('next')+'</div>':'';
- if(tab!=='Player')return;
- if(!t){
-  view.innerHTML=artBox()+'<h1>Listen on Spotify</h1><p>Sign in and play music in Spotify’s web player. Close the tab to return here.</p>'+
-   button('spotify','Open web player','primary full')+button('Settings','Manage plugins','full')+
-   (prefs.browserControls?'<p>'+esc(issue)+'</p>':'');return;
- }
- const duration=t.duration_ms||0,pos=Math.min(duration,Math.max(0,current.progress_ms||0));
- view.innerHTML='<div class="tag">Playing on '+esc(current.device?.name||'this phone')+'</div>'+artBox()+
- '<h2 style="margin:0" class="clip">'+esc(t.name)+'</h2><p class="clip">'+esc(artist(t))+'</p>'+
- '<div class="track"><div style="width:'+(duration?pos/duration*100:0)+'%"></div></div><div class="row spread"><small>'+time(pos)+'</small><small>'+time(duration)+'</small></div>'+
- '<div class="controls">'+control('previous')+control(cmd)+control('next')+'</div>'+button('spotify','Open web player','flat full');
+ $('#mini').innerHTML=t?'<div class="mini row"><div class="grow" data-act="Player"><b class="clip">'+esc(t.name)+'</b><small class="clip">'+esc(artist(t))+'</small></div>'+control(cmd)+control('next')+'</div>':'';
 }
 async function poll(){
  if(!ready||busy||document.hidden)return;
@@ -55,12 +42,10 @@ function toggle(key,label){
  return '<div class="row spread"><b>'+label+'</b><button class="switch '+(prefs[key]?'on':'')+'" role="switch" aria-label="'+label+'" aria-checked="'+prefs[key]+'" data-act="'+key+'"></button></div>';
 }
 function settings(){
- view.innerHTML='<h1>Settings</h1><div class="panel">'+toggle('launch','Open player on launch')+'<p>Sign in or log out on Spotify’s website. Your browser keeps the session.</p>'+button('spotify','Open web player','primary full')+'</div>'+
+ view.innerHTML='<h1>Settings</h1><div class="panel">'+toggle('launch','Open player on launch')+'<p>Sign in directly in the player. Use the Plugins button to return here.</p>'+button('spotify','Return to Spotify','primary full')+'</div>'+
  '<h2>Plugins</h2><div class="panel"><h3>Install from GitHub</h3><input id="repo" placeholder="https://github.com/owner/repo" aria-label="GitHub URL" type="url" autocomplete="off">'+button('github','Install from link','primary full')+button('file','Choose a .js file')+
  '<p>Use a public repo or a link to a single file. New plugins start disabled.</p><small>Enabled plugins see the current track and can change colors, display messages or control playback. Only enable code you trust.</small></div>'+
- '<div id="mods"></div><h2>Media access</h2><div class="panel">'+toggle('browserControls','Browser controls')+
- '<p>Optional. Android notification access lets Spicetify read and control media sessions. With this switch on, enabled plugins can see track details and control whatever is active in the selected browser, including other tabs. With it off, only the Spotify app session is eligible.</p>'+
- button('access','Android notification settings')+'</div><p>Spicetify 3.0 · Independent Veyrion project</p>';showMods();
+ '<div id="mods"></div><h2>Player</h2><div class="panel"><p>Use Spotify’s email login. Some sign-in methods or protected tracks may be unavailable in Android WebView.</p><small>Plugins use the player’s available controls. Desktop extensions that require direct page access are unsupported.</small></div><p>Spicetify 4.0 · Veyrion</p>';showMods();
 }
 function showMods(){
  const box=$('#mods');if(!box)return;
@@ -101,7 +86,8 @@ function sendState(w){
 }
 function recolor(){
  const colors=[...workers.values()].map(w=>w.color).filter(Boolean);
- document.documentElement.style.setProperty('--accent',colors.pop()||'#1ed760');
+ const color=colors.pop()||'';document.documentElement.style.setProperty('--accent',color||'#1ed760');
+ call('accent',color);
 }
 function stop(m){
  const w=workers.get(m.id);if(w){clearInterval(w.timer);w.worker.terminate();workers.delete(m.id)}
@@ -130,7 +116,7 @@ function start(m){
    const a=e.data?.action,s=e.data?.text;
    if(a==='alive')w.alive=true;
    if(a==='accent'&&typeof s==='string'&&/^#[a-f0-9]{6}$/i.test(s)){w.color=s;recolor()}
-   if(a==='notice'&&typeof s==='string')toast('Plugin · '+s.slice(0,120));
+   if(a==='notice'&&typeof s==='string'&&Date.now()-(w.noticed||0)>2000){w.noticed=Date.now();toast('Plugin · '+s.slice(0,120));call('notice',s.slice(0,120))}
    if(['pause','play','next','previous'].includes(a)&&current?.item&&Date.now()-lastCommand>2500){
     lastCommand=Date.now();transport(a);
    }
@@ -156,10 +142,10 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return;
  const [op,index]=b.dataset.act.split(':');b.disabled=true;
  try{
-  if(['Player','Settings'].includes(op))render(op);
-  else if(['spotify','Search','Library'].includes(op))await call('spotify',op);
+  if(op==='Settings')render(op);
+  else if(['spotify','Player','Search','Library'].includes(op))await call('spotify',op);
   else if(['play','pause','next','previous'].includes(op))await transport(op);
-  else if(op==='launch'||op==='browserControls'){
+  else if(op==='launch'){
    const value=!prefs[op];await call(op,String(value));prefs[op]=value;
    epoch++;current=null;art='';render('Settings');poll();
   }
@@ -169,15 +155,21 @@ document.addEventListener('click',async e=>{
    if(op==='remove'){stop(m);mods.splice(index,1)}
    else if(m.on)stop(m);else start(m);
    showMods();await save();
-  }else if(op==='access')await call(op);
+  }
  }catch(e){toast(explain(e))}finally{b.disabled=false}
 });
 function wake(){if(ready)poll()}
 (async()=>{
  try{
-  mods=JSON.parse(await call('read'));
+  const saved=await call('read');
+  mods=JSON.parse(saved);
+  if(saved==='[]'&&await call('first')==='yes'){
+   mods=[{name:'Glacier · cyan player',id:'glacier',sha:'built-in',src:'Spicetify.setAccent("#8be9fd");',on:false},
+    {name:'Now playing alerts',id:'alerts',sha:'built-in',src:'Spicetify.Player.addEventListener("songchange",()=>Spicetify.showNotification(Spicetify.Player.data.item.name));',on:false}];
+   await save();
+  }
   for(const m of mods)if(m.on)start(m);
   prefs=JSON.parse(await call('preferences'));
-  ready=true;render(prefs.settings||settingsRequested?'Settings':'Player');poll();setInterval(poll,5000);
+  ready=true;render('Settings');poll();setInterval(poll,1500);
  }catch(e){toast(explain(e))}
 })();
