@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-spiceLocal'; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Spicetify</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--accent:#1ed760;color-scheme:dark;font:15px/1.45 system-ui,sans-serif;background:#101010;color:white}
+body{margin:0;background:linear-gradient(165deg,#193a30,transparent 315px);min-height:100vh}
+main{max-width:620px;margin:auto;padding:20px 21px 154px}
+header,.row,.controls,nav,.mini,.brand{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;margin-bottom:28px}
+.brand{font-weight:850;font-size:21px;letter-spacing:-.9px;gap:8px}
+svg{width:24px;height:24px;flex-shrink:0;vertical-align:middle}
+.brand svg{color:var(--accent);width:32px;height:32px}
+h1,h2,h3,p{margin:0}h1{font-size:34px;letter-spacing:-1.6px;line-height:1.12;margin-bottom:16px}
+h2{font-size:22px;letter-spacing:-.7px;margin:26px 0 14px}h3{font-size:17px}
+p,small{color:#babdbb;overflow-wrap:anywhere}p{margin:7px 0 14px}small{font-size:13px}
+button,input{font:inherit;border:0;color:inherit}button{background:#292929;border-radius:28px;padding:12px 17px;font-weight:700;cursor:pointer}
+button:active{transform:scale(.97)}button:disabled{opacity:.45}
+input{display:block;width:100%;border-radius:11px;padding:15px;background:#303030;margin:10px 0}
+input:focus{outline:2px solid var(--accent)}
+.primary,.round{background:var(--accent);color:#07160b}
+.full{width:100%;margin:5px 0}.flat{background:none;padding:9px}
+.panel{padding:18px;border-radius:18px;background:#1e1e1e;margin-bottom:13px}
+.art{margin:0 auto 22px;width:100%;max-width:365px;aspect-ratio:1;position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at 68% 28%,#c9ff87,transparent 26%),radial-gradient(ellipse at 40% 40%,#57e9ab,#0b7152 57%,#082a24);box-shadow:0 12px 32px #0004}
+.art:before{content:"";position:absolute;inset:-40%;background:repeating-radial-gradient(ellipse at 80% 48%,transparent 0 10px,#101e1c 11px 16px);transform:rotate(-42deg) scaleX(.73)}
+.art img{position:absolute;width:100%;height:100%;object-fit:cover}
+.art b{position:absolute;bottom:15px;left:17px;font-size:32px;letter-spacing:-1.5px;text-shadow:0 1px 9px #0008}
+.tag{text-transform:uppercase;letter-spacing:1.8px;font-size:11px;font-weight:800;color:var(--accent);margin-bottom:13px}
+.controls{justify-content:center;gap:35px;margin:18px 0}
+.controls svg{width:30px;height:30px}.round{border-radius:100%;padding:16px}
+.track{height:4px;background:#424242;border-radius:5px;overflow:hidden;margin:17px 0 5px}
+.track div{height:100%;background:var(--accent)}
+.spread{justify-content:space-between}.grow{min-width:0;flex:1}
+.clip{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,#101010 25%);padding:10px 8px 7px;z-index:2}
+nav,.mini{max-width:620px;margin:auto}
+nav button{background:none;flex:1;padding:10px 0 4px;color:#a6a6a6;font-size:11px;font-weight:550}
+nav svg{display:block;margin:0 auto 5px}nav .current{color:white}
+.mini{background:#25463c;border-radius:9px;padding:6px 12px;font-size:14px}
+.list{width:100%;background:none;text-align:left;padding:9px 0;border-radius:0}
+.thumb{height:49px;width:49px;border-radius:6px;display:grid;place-items:center;background:linear-gradient(140deg,#5141b8,#85c9b3);object-fit:cover}
+.switch{background:#555;min-width:50px;padding:4px}.switch:after{content:'';display:block;width:23px;height:23px;background:white;border-radius:50%}
+.switch.on{background:var(--accent)}.switch.on:after{margin-left:auto;background:#111}
+.del{color:#ff9797;padding:8px 0;font-size:13px;background:none}
+#toast{position:fixed;z-index:5;bottom:145px;left:5%;right:5%;padding:14px;background:#f4f4f4;color:#101010;border-radius:12px;overflow-wrap:anywhere;box-shadow:0 4px 20px #0006}
+details{margin-top:14px}summary{cursor:pointer;font-weight:700}code{overflow-wrap:anywhere;color:var(--accent)}
+@media(max-height:700px){.art{max-width:245px}header{margin-bottom:15px}}
+</style></head>
+<body><main><header><div class="brand"><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M3 15v4M9 10v12M16 4v24M23 11v10M29 15v3"/></svg>Spicetify</div><button id="profile">Connect</button></header><section id="view"></section></main>
+<div class="dock"><div id="mini"></div><nav></nav></div><div hidden role="status" id="toast"></div>
+<script nonce="spiceLocal">APP_SOURCE</script></body></html>
