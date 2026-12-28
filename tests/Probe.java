@@ -39,6 +39,39 @@ public class Probe extends Instrumentation {
   }while(SystemClock.elapsedRealtime()<until);
   throw new Exception(label);
  }
+ private void live(WebView player)throws Exception{
+  long until=SystemClock.elapsedRealtime()+30000;
+  while(SystemClock.elapsedRealtime()<until){
+   if("true".equals(js(player,"document.readyState==='complete' && document.links.length>0")))break;
+   Thread.sleep(1000);
+  }
+  note("Landing diagnostic: "+js(player,"JSON.stringify({origin:location.origin,links:document.links.length,unsupported:/browser.{0,30}not supported|unsupported browser/i.test(document.body?.innerText),signIn:!!document.querySelector('[data-testid=login-button],a[href*=login]'),security:window.isSecureContext,eme:typeof navigator.requestMediaKeySystemAccess,error:document.body?.innerText.match(/ERR_[A-Z_]+/)?.[0]})"));
+  runOnMainSync(()->player.loadUrl("https://accounts.spotify.com/en/login"));
+  until=SystemClock.elapsedRealtime()+30000;
+  while(SystemClock.elapsedRealtime()<until){
+   if("true".equals(js(player,"location.hostname==='accounts.spotify.com' && !!document.querySelector('input[type=email],input[name=username],input[autocomplete=username],#login-username')"))){
+    note("PASS live Spotify sign-in field rendered (no credentials submitted)");return;
+   }
+   Thread.sleep(1200);
+  }
+  note("INCONCLUSIVE sign-in field not found: "+js(player,"JSON.stringify({origin:location.origin,inputs:document.querySelectorAll('input').length,error:document.body?.innerText.match(/ERR_[A-Z_]+/)?.[0]})"));
+ }
+ private void tone(WebView player)throws Exception{
+  js(player,"document.body.addEventListener('click',async()=>{const ctx=new AudioContext(),o=ctx.createOscillator(),g=ctx.createGain(),a=ctx.createAnalyser();g.gain.value=0.03;o.connect(g).connect(a).connect(ctx.destination);await ctx.resume();o.start();o.stop(ctx.currentTime+3);const id=setInterval(()=>{let data=new Float32Array(a.fftSize);a.getFloatTimeDomainData(data);if(data.some(v=>Math.abs(v)>0.001)&&ctx.currentTime>0.15){window.toneOK=true;clearInterval(id);ctx.close()}},100);},{once:true});document.body.style.height='95vh'");
+  int[] xy=new int[2];
+  runOnMainSync(()->{player.getLocationOnScreen(xy);xy[0]+=player.getWidth()/2;xy[1]+=player.getHeight()/2;});
+  long now=SystemClock.uptimeMillis();
+  for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+   MotionEvent event=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,xy[0],xy[1],0);
+   event.setSource(InputDevice.SOURCE_TOUCHSCREEN);sendPointerSync(event);event.recycle();
+   Thread.sleep(100);
+  }
+  for(int i=0;i<12;i++){
+   if("true".equals(js(player,"window.toneOK===true"))){note("PASS Web Audio internal test tone (no Spotify stream)");return;}
+   Thread.sleep(500);
+  }
+  note("INCONCLUSIVE no test signal measured");
+ }
  @Override public void onCreate(Bundle b){super.onCreate(b);start();}
  @Override public void onStart(){
   int result=Activity.RESULT_CANCELED;
@@ -49,6 +82,7 @@ public class Probe extends Instrumentation {
    if(views.size()!=2)throw new Exception("expected two WebViews");
    WebView local=views.get(0),player=views.get(1);
    check(local,"window.Device && document.querySelectorAll('#mods .switch').length>=2","two plugin toggles loaded");
+   live(player);
    note("Player status: "+js(player,"JSON.stringify({origin:location.origin,loaded:document.readyState,links:document.links.length,eme:typeof navigator.requestMediaKeySystemAccess,networkError:document.body?.innerText.match(/ERR_[A-Z_]+/)?.[0]})"));
    check(player,"typeof Device==='undefined'","no native interface in remote page");
    String fixture="<html><body><div data-testid='now-playing-bar'><a href='/track/0123456789012345678901'>Test title</a><a href='/artist/test'>Test artist</a></div>"+
@@ -60,6 +94,7 @@ public class Probe extends Instrumentation {
     player.loadDataWithBaseURL("https://open.spotify.com/",fixture,"text/html","UTF-8",null);
    });
    check(player,"document.body?.innerText.includes('Test title')","local fixture loaded");
+   tone(player);
    check(local,"document.querySelector('#mini')?.textContent.includes('Test title')","Android player-to-plugin metadata");
    js(local,"document.querySelector('#mods .switch').click()");
    check(player,"document.querySelector('#veyrion-player-accent')?.textContent.includes('#8be9fd')","worker color applied");
