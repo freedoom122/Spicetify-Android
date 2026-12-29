@@ -13,6 +13,13 @@ import java.nio.file.StandardCopyOption;
 
 /** Disposable test device only. Feed the signed test harness itself to the Spotify-only route. */
 final class StudioCheck {
+ // Traverse Compose's virtual nodes too. Native find-by-text misses these on API 35.
+ private static void collect(AccessibilityNodeInfo node,StringBuilder out,int depth){
+  if(node==null || depth>48 || out.length()>24000)return;
+  if(node.getText()!=null)out.append(node.getText()).append(' ');
+  if(node.getContentDescription()!=null)out.append(node.getContentDescription()).append(' ');
+  for(int i=0;i<node.getChildCount();i++)collect(node.getChild(i),out,depth+1);
+ }
  static void wrongPackage(Instrumentation probe) throws Exception {
   Context app=probe.getTargetContext();
   File folder=new File(app.getCacheDir(),"installer_share");
@@ -30,7 +37,12 @@ final class StudioCheck {
    while(SystemClock.elapsedRealtime()<until){
     SystemClock.sleep(650);
     AccessibilityNodeInfo root=ui.getRootInActiveWindow();
-    if(root!=null&&!root.findAccessibilityNodeInfosByText("Wrong package selected").isEmpty())return;
+    if(root==null||!app.getPackageName().equals(String.valueOf(root.getPackageName())))continue;
+    StringBuilder out=new StringBuilder();
+    collect(root,out,0);
+    String screen=out.toString().replaceAll("\\s+"," ");
+    if(screen.contains("Wrong package selected") && screen.contains("com.spotify.music")
+      && screen.contains("com.veyrion.spice.test"))return;
    }
    throw new Exception("Spotify APK picker did not report a package mismatch");
   }finally{fixture.delete();}
