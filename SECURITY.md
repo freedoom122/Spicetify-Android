@@ -2,6 +2,14 @@
 
 Use the GitHub private vulnerability reporting feature if available. Do not post tokens, private keys or account information in issues.
 
+## Studio and native patches
+
+Studio can inspect installed packages and request package installation or removal. It inherits advanced installer integrations from the upstream manager. Use the normal Android installer. Leave root and privileged integrations disabled. Review every install prompt. Studio excludes broad storage management, disables automatic app backup, and keeps its internal patcher and player activities private. The launcher can open the system document picker.
+
+The bundled local patch source is checked against a pinned digest at build time. Any additional native patch sources can run code with the manager's permissions or change the resulting Spotify installation. Only use sources you have verified. Never share patch signing keys. The Android package name and version alone cannot establish that an APK is genuine. A modified Spotify client can access account data and may lose service compatibility.
+
+## Web player and JavaScript plugins
+
 Spotify sign-in and audio run in a dedicated WebView without a JavaScript interface. The player restricts top-level navigation to selected HTTPS Spotify hosts. A native prompt can grant protected media ID access for open.spotify.com only. Cookies stay in WebView storage. No notification listener is registered.
 
 Only the packaged settings page has a native bridge. Network loads and file access are disabled there. The native importer uses HTTPS GitHub endpoints, refuses redirects and resolves repository content to a specific commit. The packaged adapter checks the player origin and skips password forms. Only fixed commands and validated hex colors are sent to the player. Imported scripts never execute inside Spotify.

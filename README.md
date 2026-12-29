@@ -1,8 +1,18 @@
 # Spicetify Android
 
+## Spicetify Studio 5.0
+
+Studio includes a modified Morphe Manager, the Verse patch bundle and the experimental web player in one Android app. It installs alongside 4.1. No separate patch manager or Spotify developer ID is needed.
+
+**Native mode** requires your own stock Spotify **9.2.4.2644 ARM64** file. Studio prepares the app locally. You confirm installation and use the resulting Spotify app separately. Studio never includes the Spotify binary.
+
+**Web mode** runs inside Studio and supports the JS plugins described below. An Android WebView may be unable to sign in or play protected streams.
+
+Read [Setup, limitations and source builds](STUDIO.md) before installing.
+
 ## Native Spotify · Verse
 
-For synced lyrics inside Spotify and visual ad filtering, see the [Morphe patch instructions](NATIVE.md). Requires your own stock Spotify 9.2.4.2644 ARM64 APK. This route runs inside the patched Spotify app. It does not require the separate WebView APK.
+For alternative setup with an existing manager and the separate patch bundle see [Verse](NATIVE.md).
 
 ## Standalone WebView 4.1 · experimental
 
