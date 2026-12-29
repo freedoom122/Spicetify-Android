@@ -1,4 +1,6 @@
 out/
+.studio-private/
+*.p12
 *.apk
 *.jks
 *.keystore

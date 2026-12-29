@@ -1,0 +1,100 @@
+name: Studio web player checks
+on:
+  workflow_run:
+    workflows: ["Spicetify Studio"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Studio build run ID from main
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch this repository's Studio build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build || github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh run view "$RUN" --json workflowName,headBranch --jq '.workflowName + "@" + .headBranch' | grep -Fx 'Spicetify Studio@main'
+          gh run download "$RUN" -n Studio-build
+      - name: Build signed app and companion tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "system-images;android-35;default;x86_64" "emulator" "platform-tools" >/dev/null
+          export BT="$ANDROID_HOME/build-tools/35.0.0" ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          export ECJ="$RUNNER_TEMP/ecj.jar" KEYSTORE="$RUNNER_TEMP/test.jks"
+          curl -fsSL https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar -o "$ECJ"
+          echo "97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e  $ECJ" | sha256sum -c -
+          export STOREPASS="$(openssl rand -hex 18)"
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass:env STOREPASS -alias test -keyalg RSA -validity 10 -dname CN=CI
+          mkdir -p out
+          "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass env:STOREPASS --out out/Spicetify.apk Studio.apk
+          sed -i 's/android:targetPackage="com.veyrion.spice"/android:targetPackage="com.veyrion.spice.studio"/' tests/AndroidManifest.xml
+          sed -i 's/setClassName("com.veyrion.spice",/setClassName("com.veyrion.spice.studio",/' tests/Probe.java
+          bash tests/build.sh
+      - name: Boot Android 15 and exercise plugin controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME/Spice.avd"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/Spice.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/Spice.ini"
+          cat > "$ANDROID_AVD_HOME/Spice.avd/config.ini" <<'CONFIG'
+          AvdId = Spice
+          avd.ini.displayname = Spice
+          abi.type = x86_64
+          hw.cpu.arch = x86_64
+          hw.cpu.ncore = 4
+          hw.ramSize = 2048
+          hw.lcd.width = 720
+          hw.lcd.height = 1280
+          hw.lcd.density = 320
+          hw.gpu.enabled = yes
+          hw.gpu.mode = swiftshader_indirect
+          hw.keyboard = yes
+          hw.audioInput = no
+          hw.audioOutput = yes
+          hw.camera.back = none
+          hw.camera.front = none
+          image.sysdir.1 = system-images/android-35/default/x86_64/
+          tag.id = default
+          tag.display = Default
+          disk.dataPartition.size = 6442450944
+          fastboot.forceColdBoot = yes
+          CONFIG
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx Spice
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd Spice -no-metrics -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > "$RUNNER_TEMP/boot.log" 2>&1 &
+          pid=$!
+          for attempt in {1..90}; do
+            kill -0 "$pid" || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
+            if timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
+          adb shell input keyevent 82
+          adb install out/Spicetify.apk
+          adb install out/probe.apk
+          adb shell monkey -p com.veyrion.spice.studio -c android.intent.category.LAUNCHER 1
+          sleep 18
+          adb shell am force-stop com.veyrion.spice.studio
+          adb shell am instrument -w com.veyrion.spice.test/.Probe | tee "$RUNNER_TEMP/result.txt"
+          grep -q 'PASS player metadata cleared on login origin' "$RUNNER_TEMP/result.txt"
