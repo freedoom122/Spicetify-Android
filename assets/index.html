@@ -3,11 +3,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-spiceLocal'; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Spicetify</title><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-:root{--accent:#1ed760;color-scheme:dark;font:15px/1.45 system-ui,sans-serif;background:#101010;color:white}
+:root{--accent:#66f3ac;color-scheme:dark;font:15px/1.45 system-ui,sans-serif;background:#0b100e;color:white}
 body{margin:0;background:linear-gradient(165deg,#193a30,transparent 315px);min-height:100vh}
 main{max-width:620px;margin:auto;padding:20px 21px 154px}
 header,.row,.controls,nav,.mini,.brand{display:flex;align-items:center;gap:12px}
-header{justify-content:space-between;margin-bottom:28px}
+header{justify-content:space-between;margin-bottom:21px}
 .brand{font-weight:850;font-size:21px;letter-spacing:-.9px;gap:8px}
 svg{width:24px;height:24px;flex-shrink:0;vertical-align:middle}
 .brand svg{color:var(--accent);width:32px;height:32px}
@@ -20,32 +20,31 @@ input{display:block;width:100%;border-radius:11px;padding:15px;background:#30303
 input:focus{outline:2px solid var(--accent)}
 .primary,.round{background:var(--accent);color:#07160b}
 .full{width:100%;margin:5px 0}.flat{background:none;padding:9px}
-.panel{padding:18px;border-radius:18px;background:#1e1e1e;margin-bottom:13px}
-.art{margin:0 auto 22px;width:100%;max-width:365px;aspect-ratio:1;position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at 68% 28%,#c9ff87,transparent 26%),radial-gradient(ellipse at 40% 40%,#57e9ab,#0b7152 57%,#082a24);box-shadow:0 12px 32px #0004}
-.art:before{content:"";position:absolute;inset:-40%;background:repeating-radial-gradient(ellipse at 80% 48%,transparent 0 10px,#101e1c 11px 16px);transform:rotate(-42deg) scaleX(.73)}
-.art img{position:absolute;width:100%;height:100%;object-fit:cover}
-.art b{position:absolute;bottom:15px;left:17px;font-size:32px;letter-spacing:-1.5px;text-shadow:0 1px 9px #0008}
+.panel{padding:18px;border-radius:18px;background:#17231e;margin-bottom:13px}
 .tag{text-transform:uppercase;letter-spacing:1.8px;font-size:11px;font-weight:800;color:var(--accent);margin-bottom:13px}
-.controls{justify-content:center;gap:35px;margin:18px 0}
-.controls svg{width:30px;height:30px}.round{border-radius:100%;padding:16px}
-.track{height:4px;background:#424242;border-radius:5px;overflow:hidden;margin:17px 0 5px}
-.track div{height:100%;background:var(--accent)}
+.round{border-radius:100%;padding:16px}
 .spread{justify-content:space-between}.grow{min-width:0;flex:1}
 .clip{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,#101010 25%);padding:10px 8px 7px;z-index:2}
+.dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,#0b100e 25%);padding:10px 8px 7px;z-index:2}
 nav,.mini{max-width:620px;margin:auto}
-nav button{background:none;flex:1;padding:10px 0 4px;color:#a6a6a6;font-size:11px;font-weight:550}
+nav button{background:none;flex:1;padding:10px 0 4px;color:#a6a6a6;font-size:11px;font-weight:600}
 nav svg{display:block;margin:0 auto 5px}nav .current{color:white}
 .mini{background:#25463c;border-radius:9px;padding:6px 12px;font-size:14px}
-.list{width:100%;background:none;text-align:left;padding:9px 0;border-radius:0}
-.thumb{height:49px;width:49px;border-radius:6px;display:grid;place-items:center;background:linear-gradient(140deg,#5141b8,#85c9b3);object-fit:cover}
 .switch{background:#555;min-width:50px;padding:4px}.switch:after{content:'';display:block;width:23px;height:23px;background:white;border-radius:50%}
 .switch.on{background:var(--accent)}.switch.on:after{margin-left:auto;background:#111}
 .del{color:#ff9797;padding:8px 0;font-size:13px;background:none}
-#toast{position:fixed;z-index:5;bottom:145px;left:5%;right:5%;padding:14px;background:#f4f4f4;color:#101010;border-radius:12px;overflow-wrap:anywhere;box-shadow:0 4px 20px #0006}
-details{margin-top:14px}summary{cursor:pointer;font-weight:700}code{overflow-wrap:anywhere;color:var(--accent)}
-@media(max-height:700px){.art{max-width:245px}header{margin-bottom:15px}}
+#toast{position:fixed;z-index:5;bottom:145px;left:5%;right:5%;padding:14px;background:#f4f4f4;color:#0b100e;border-radius:12px;overflow-wrap:anywhere;box-shadow:0 4px 20px #0006}
+textarea{width:100%;height:28vh;background:#0a120e;color:white;border:1px solid #587467;border-radius:12px;padding:12px;font:inherit;margin:10px 0}
+.tools{margin:0 0 17px}.tools button,.install button{padding:10px 7px;font-size:14px;min-height:48px}
+.mod{padding:14px 17px 7px}.mod .row{gap:7px}.install small{display:block;margin-top:12px}
+h1.song{font-size:27px;margin-bottom:4px;overflow-wrap:anywhere}
+#lines{position:relative;max-height:36vh;overflow:auto;background:linear-gradient(145deg,#193c2f,#13221b);border-radius:19px;padding:16px;scrollbar-width:none;overscroll-behavior:contain}
+#lines div{padding:10px 0;color:#a6bcb2;font-size:20px;line-height:1.28;letter-spacing:-.3px;font-weight:700;overflow-wrap:anywhere}
+#lines .active{color:var(--accent)}
+.timing{font-size:14px;padding:12px 10px}
+@media(max-width:350px){main{padding-inline:13px}.row{gap:6px}.panel{padding:12px}.mini{padding:4px 8px}}
+@media(max-height:700px){header{margin-bottom:15px}}
 </style></head>
-<body><main><header><div class="brand"><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M3 15v4M9 10v12M16 4v24M23 11v10M29 15v3"/></svg>Spicetify</div><button id="profile">Settings</button></header><section id="view"></section></main>
+<body><main><header><div class="brand"><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M3 15v4M9 10v12M16 4v24M23 11v10M29 15v3"/></svg>Spicetify</div><button id="profile">Close</button></header><section id="view"></section></main>
 <div class="dock"><div id="mini"></div><nav></nav></div><div hidden role="status" id="toast"></div>
 <script nonce="spiceLocal">APP_SOURCE</script></body></html>

@@ -19,36 +19,43 @@ import org.koin.android.ext.android.inject
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 
-/** The patch source is part of this APK. Spotify packages never leave the device for patching. */
+/** Launches only private, explicit activities. External intents never choose a patch or file. */
 class Studio : ComponentActivity() {
+    companion object {
+        const val SPOTIFY = "com.spotify.music"
+        const val VERSION = "9.2.4.2644"
+        const val SETUP = "com.veyrion.spice.studio.SETUP"
+    }
+
     private val bundles: PatchBundleRepository by inject()
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
     private lateinit var installed: TextView
     private lateinit var choose: Button
     private lateinit var tools: Button
+    private lateinit var setup: Button
     private lateinit var launch: Button
+    private lateinit var review: Button
+    private var setupJob: Job? = null
+    private var disabled = false
     private var ready = false
-    private val mint = 0xff67f5ac.toInt()
-    private val dim = 0xffb5c5bd.toInt()
-    private val ink = 0xff0a100f.toInt()
-    private val supported = Build.SUPPORTED_ABIS.contains("arm64-v8a")
+    private var patches = emptyList<Pair<String,String>>()
+    private val mint = 0xff66f3ac.toInt()
+    private val dim = 0xffb7c6bf.toInt()
+    private val ink = 0xff090e0c.toInt()
+    private val supported = "arm64-v8a" in Build.SUPPORTED_ABIS
+
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        val name = runCatching {
-            contentResolver.query(uri, arrayOf("_display_name"), null, null, null)?.use {
-                if (it.moveToFirst()) it.getString(0) else null
-            }
-        }.getOrNull().orEmpty()
-        if (uri.scheme != "content" || name.substringAfterLast('.').lowercase() !in setOf("apk","apkm","apks","xapk","zip")) {
-            message("Select a Spotify APK or split archive")
+        if (uri.scheme != "content" || !ready || !supported) {
+            message("Choose a local Spotify package")
             return@registerForActivityResult
         }
-        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        // The manager parses the actual package, including split archives. Never route
+        // a selected file through the generic share handler that also accepts code bundles.
         startActivity(Intent(this, MainActivity::class.java).apply {
-            action = Intent.ACTION_SEND
-            type = "application/vnd.android.package-archive"
-            putExtra(Intent.EXTRA_STREAM, uri)
+            action = SETUP
+            data = uri
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         })
     }
@@ -56,6 +63,8 @@ class Studio : ComponentActivity() {
     private fun dp(value:Int) = (value * resources.displayMetrics.density).toInt()
     private fun message(text:String) = Toast.makeText(this,text,Toast.LENGTH_LONG).show()
     private fun gap(h:Int) { body.addView(Space(this),-1,dp(h)) }
+    private fun surface(radius:Int, vararg colors:Int) =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,colors).apply { cornerRadius=dp(radius).toFloat() }
     private fun label(words:String, size:Int, color:Int=Color.WHITE, bold:Boolean=false): TextView =
         TextView(this).also {
             it.text=words
@@ -66,43 +75,92 @@ class Studio : ComponentActivity() {
             body.addView(it,-1,-2)
         }
     private fun button(title:String,primary:Boolean=false,run:()->Unit): Button {
-        gap(10)
+        if(body.orientation==LinearLayout.VERTICAL) gap(9)
         return Button(this).also {
             it.isAllCaps=false
             it.text=title
-            it.textSize=16f
+            it.textSize=15f
             it.typeface=Typeface.DEFAULT_BOLD
             it.setTextColor(if(primary) ink else Color.WHITE)
-            it.background=GradientDrawable().apply {
-                setColor(if(primary) mint else 0xff222c29.toInt())
-                cornerRadius=dp(26).toFloat()
-            }
+            it.background=if(primary)surface(28,mint,0xff51e6a3.toInt())
+                else surface(28,0xff23352d.toInt(),0xff1e2b26.toInt())
+            it.setPadding(dp(13),dp(10),dp(13),dp(10))
+            it.minHeight=dp(49)
             it.setOnClickListener { run() }
-            body.addView(it,-1,dp(54))
+            body.addView(it,-1,-2)
         }
     }
-    private fun info() {
-        AlertDialog.Builder(this).setTitle("Setting up Spotify")
-            .setMessage("1. Choose your stock Spotify 9.2.4.2644 ARM64 APK or matching split archive.\n\n2. In the patcher, check the package and version. Keep Spicetify extensions and your preferred theme and visual ad options. Audio ads remain.\n\n3. Build, then confirm installation in Android. If Android requires you to remove Spotify first, that deletes its local data and downloads. Save the patcher signing key for future updates.\n\n4. Open Spotify settings → Spicetify → Marketplace → Extensions. Enable Verse. Use a song’s menu → Spicetify → Synced lyrics to paste your own timed LRC text.")
-            .setPositiveButton("Got it",null).show()
+    private fun panel(content:()->Unit) {
+        val outer=body
+        body=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            background=surface(23,0xff17251f.toInt(),0xff111a16.toInt())
+            setPadding(dp(17),dp(17),dp(17),dp(17))
+        }
+        outer.addView(body,-1,-2)
+        content()
+        body=outer
     }
+    private fun row(left:String,right:String,onLeft:()->Unit,onRight:()->Unit) {
+        val outer=body
+        gap(9)
+        body=LinearLayout(this)
+        outer.addView(body,-1,-2)
+        val a=button(left,run=onLeft)
+        val b=button(right,run=onRight)
+        a.layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(4)}
+        b.layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(4)}
+        body=outer
+    }
+    private fun details(title:String,text:String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("Close",null).show()
+    }
+    private fun info() = details("Set up native Spotify",
+        "1. Use your own stock Spotify $VERSION ARM64 APK or matching split archive. If the matching version is installed, check the available sources in Set up Spotify.\n\n"+
+        "2. Check the package and version. Select Spicetify extensions and your preferred visual patches. Audio ads remain.\n\n"+
+        "3. Build, review and confirm installation in Android. Removing an existing Spotify installation deletes its local data and downloads. Back up your patcher signing key for future updates.\n\n"+
+        "4. In Spotify, open Settings → Spicetify → Marketplace → Extensions. Enable Verse. Use a song’s menu → Spicetify → Synced lyrics to paste your own timed LRC text.")
     private fun notices() {
         val files=arrayOf("manager-NOTICE","manager-LICENSE","verse-NOTICE","verse-LICENSE","verse-credits.md")
         AlertDialog.Builder(this).setTitle("Credits & licenses").setItems(files) { _, i ->
-            val text=assets.open(files[i]).bufferedReader().use { it.readText() }
-            AlertDialog.Builder(this).setTitle(files[i]).setMessage(text).setPositiveButton("Close",null).show()
+            details(files[i],assets.open(files[i]).bufferedReader().use { it.readText() })
         }.show()
+    }
+    private fun showPatches() {
+        val entries = patches
+        AlertDialog.Builder(this).setTitle("Included patches")
+            .setItems(entries.map { it.first }.toTypedArray()) { _,i ->
+                AlertDialog.Builder(this).setTitle(entries[i].first).setMessage(entries[i].second)
+                    .setPositiveButton("Back to patches") { _,_ -> showPatches() }
+                    .setNegativeButton("Close",null).show()
+            }.setNegativeButton("Close",null).show()
+    }
+    private fun web(dest:String) {
+        startActivity(Intent(this,com.veyrion.spice.Main::class.java).putExtra("screen",dest))
+    }
+    private fun waveform() {
+        body.addView(object:View(this){
+            private val brush=Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap=Paint.Cap.ROUND }
+            override fun onDraw(canvas:Canvas){
+                val step=width/63f
+                brush.strokeWidth=step*.54f
+                for(i in 0..62) {
+                    val x=step*(i+.5f)
+                    val scale=(.16+.84*kotlin.math.abs(kotlin.math.sin(i*.112)))*(.25+.75*kotlin.math.abs(kotlin.math.cos(i*.33)))
+                    val h=(scale*height*.44).toFloat()
+                    brush.color=if(i<41)mint else 0xff387058.toInt()
+                    canvas.drawLine(x,height/2f-h,x,height/2f+h,brush)
+                }
+            }
+        },-1,dp(54))
     }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        val scroll=ScrollView(this)
-        scroll.setBackgroundColor(ink)
-        scroll.isFillViewport=true
+        val scroll=ScrollView(this).apply { setBackgroundColor(ink);isFillViewport=true }
         body=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding(dp(22),dp(26),dp(22),dp(32))
-            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xff173829.toInt(),0xff0c1513.toInt(),ink))
+            setPadding(dp(18),dp(20),dp(18),dp(32))
+            background=surface(0,0xff123627.toInt(),0xff0a120e.toInt(),ink)
         }
         scroll.addView(body)
         scroll.setOnApplyWindowInsetsListener { v,i->
@@ -110,91 +168,87 @@ class Studio : ComponentActivity() {
             i
         }
         setContentView(scroll)
-        label("VEYRION   /   ANDROID",12,mint,true).letterSpacing=0.16f
-        gap(10)
-        label("Spicetify Studio",33,Color.WHITE,true).letterSpacing=-0.04f
-        gap(14)
-        body.addView(object:View(this){
-            private val brush=Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap=Paint.Cap.ROUND }
-            override fun onDraw(canvas:Canvas){
-                val step=width/49f
-                brush.strokeWidth=step*.55f
-                for(i in 0..48) {
-                    val x=step*(i+.5f)
-                    val scale=(.26+.73*kotlin.math.abs(kotlin.math.sin(i*.108)))*(.33+.65*kotlin.math.abs(kotlin.math.cos(i*.38)))
-                    val h=(scale*height*.46).toFloat()
-                    brush.color=if(i<32)mint else 0xff426155.toInt()
-                    canvas.drawLine(x,height/2f-h,x,height/2f+h,brush)
-                }
-            }
-        },-1,dp(88))
-        gap(12)
-        label("Spotify for Android",21,Color.WHITE,true)
-        gap(5)
-        installed=label("",14,dim)
-        status=label("Preparing Verse…",14,mint)
+        label("VEYRION   /   5.1",11,mint,true).letterSpacing=.18f
         gap(4)
-        choose=button("Choose Spotify APK",true) {
-            if(!ready) prepare()
-            else runCatching { pick.launch(arrayOf("*/*")) }.onFailure { message("File picker unavailable") }
+        label("Spicetify Studio",31,Color.WHITE,true).letterSpacing=-.04f
+        gap(6)
+        waveform()
+        gap(4)
+        button("Open web player",true){web("Player")}
+        row("Sign in","Plugins",{web("Login")},{web("Plugins")})
+        gap(18)
+        panel {
+            label("Spotify for Android",21,Color.WHITE,true)
+            gap(5)
+            installed=label("",14,dim)
+            gap(5)
+            status=label("Preparing Verse…",14,mint,true)
+            gap(3)
+            choose=button("Choose Spotify APK") {
+                if(!ready) prepare(enable=disabled)
+                else runCatching { pick.launch(arrayOf("*/*")) }.onFailure { message("File picker unavailable") }
+            }
+            setup=button("Set up installed version") {
+                startActivity(Intent(this,MainActivity::class.java).setAction(SETUP))
+            }
+            launch=button("Open Spotify") {
+                val intent=packageManager.getLaunchIntentForPackage(SPOTIFY)
+                if(intent!=null) startActivity(intent) else message("Spotify is not installed")
+            }
+            review=button("Included patches") { showPatches() }
+            tools=button("Patcher & signing keys") { startActivity(Intent(this,MainActivity::class.java)) }
         }
-        launch=button("Open Spotify") {
-            val intent=packageManager.getLaunchIntentForPackage("com.spotify.music")
-            if(intent!=null) startActivity(intent) else message("Spotify is not installed")
-        }
-        tools=button("Patcher & signing keys") { startActivity(Intent(this,MainActivity::class.java)) }
-        gap(8)
-        label("How to install  ›",15,mint,true).apply {
-            setPadding(0,dp(10),0,dp(10));setOnClickListener { info() }
-        }
-        gap(14)
-        label("Web player",21,Color.WHITE,true)
-        gap(5)
-        label("Use the built-in player and JS plugins without a Spotify APK. Native extensions are separate.",14,dim)
-        button("Open web player") { startActivity(Intent(this,com.veyrion.spice.Main::class.java)) }
-        gap(24)
-        label("Independent build with a modified Morphe Manager and Spicetify patches. Unaffiliated with Spotify, Morphe or Spicetify.",12,dim)
-        label("Credits & licenses",14,mint,true).apply {
-            setPadding(0,dp(16),0,dp(12));setOnClickListener { notices() }
-        }
-        prepare()
+        row("Setup guide","Credits",{info()},{notices()})
+        gap(15)
+        label("Web playback depends on Spotify and Android WebView. Native mode installs Spotify separately. Independent build based on Morphe Manager and Spicetify patches.",12,dim)
     }
     override fun onResume(){
         super.onResume()
-        val version=runCatching { packageManager.getPackageInfo("com.spotify.music",0).versionName }.getOrNull()
+        val version=runCatching { packageManager.getPackageInfo(SPOTIFY,0).versionName }.getOrNull()
         installed.text = when {
             !supported -> "Native mode needs an ARM64 phone. You can still use the web player."
-            version==null -> "Use your own Spotify 9.2.4.2644 ARM64 file."
-            version=="9.2.4.2644" -> "Spotify $version installed · ARM64"
-            else -> "Installed $version · Native patches require 9.2.4.2644 ARM64."
+            version==null -> "Use your own Spotify $VERSION ARM64 file."
+            version==VERSION -> "Spotify $version installed · Check sources in the patcher."
+            else -> "Installed $version · Native patches require $VERSION ARM64."
         }
+        setup.visibility=if(version==VERSION && supported) View.VISIBLE else View.GONE
         launch.visibility=if(version==null) View.GONE else View.VISIBLE
+        prepare()
     }
-    private fun prepare() {
+    private fun prepare(enable:Boolean=false) {
+        if(setupJob?.isActive==true)return
+        ready=false
+        setup.isEnabled=false
         choose.isEnabled=false
+        review.visibility=View.GONE
         tools.isEnabled=false
         choose.alpha=.55f
         status.text="Preparing Verse…"
-        lifecycleScope.launch {
+        setupJob=lifecycleScope.launch {
             try {
-                val count=withContext(Dispatchers.IO) {
+                val entries=withContext(Dispatchers.IO) {
                     withTimeout(90000L) {
                         val repo=bundles
                         val bytes=assets.open("verse.mpp").use { it.readBytes() }
                         val hash=MessageDigest.getInstance("SHA-256")
                         val uid=ByteBuffer.wrap(hash.digest(hash.digest(bytes))).int
                         val existing=repo.awaitReady().sources[uid]
-                        if(existing==null || repo.awaitReady().info[uid]?.patches.isNullOrEmpty()){
-                            checkNotNull(repo.createLocal { bytes.inputStream() })
-                        } else if (!existing.enabled) repo.disable(existing)
-                        val info=repo.allBundlesInfoFlow.first { it[uid]?.enabled == true }[uid]!!
-                        check(!info.requiresNewerPatcher && "com.spotify.music" in info.listedApps)
-                        info.patches.size
+                        when {
+                            existing==null -> check(repo.createLocal { bytes.inputStream() }==uid)
+                            !existing.enabled && !enable -> return@withTimeout null
+                            !existing.enabled -> repo.disable(existing) // upstream toggles
+                        }
+                        val info=repo.enabledBundlesInfoFlow.first { it.containsKey(uid) }.getValue(uid)
+                        check(!info.requiresNewerPatcher && SPOTIFY in info.listedApps && info.patches.isNotEmpty())
+                        info.patches.map { it.name to (it.description ?: "Select this option when building Spotify.") }.sortedBy { it.first }
                     }
                 }
-                ready=true
-                status.text="Verse ready · $count patches built in"
-                choose.text="Choose Spotify APK"
+                disabled=entries==null
+                patches=entries.orEmpty()
+                ready=!disabled
+                status.text=if(ready)"Verse ready · ${patches.size} patches built in" else "Verse is disabled in Sources."
+                choose.text=if(ready)"Choose Spotify APK" else "Enable Verse"
+                if(ready) review.visibility=View.VISIBLE
             } catch(e:Exception) {
                 if(e is CancellationException && e !is TimeoutCancellationException) throw e
                 android.util.Log.e("SpiceStudio","Bundle load failed",e)
@@ -202,6 +256,7 @@ class Studio : ComponentActivity() {
                 choose.text="Retry setup"
             } finally {
                 tools.isEnabled=true
+                setup.isEnabled=ready && supported
                 choose.isEnabled=supported || !ready
                 choose.alpha=if(choose.isEnabled)1f else .45f
             }

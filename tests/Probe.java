@@ -113,6 +113,15 @@ public class Probe extends Instrumentation {
    }
    note("Adapter result: "+js(player,"("+adapter+")('now','')"));
    check(local,"document.querySelector('#mini')?.textContent.includes('Test title')","Android player-to-plugin metadata");
+   js(local,"render('Verse')");
+   check(local,"document.querySelector('[data-act=editVerse]')","Verse opens for active track");
+   js(local,"document.querySelector('[data-act=editVerse]').click();document.querySelector('#lrcText').value='[00:02.30]one\\n[01:14.00]two\\n[01:14.25]three';document.querySelector('[data-act=saveVerse]').click()");
+   check(local,"document.querySelector('#lines .active')?.textContent==='two'","Verse follows playback position");
+   js(local,"document.querySelector('[data-act=earlier]').click()");
+   check(local,"document.querySelector('#lines .active')?.textContent==='three'","Verse timing adjustment");
+   js(local,"render('Settings');render('Verse')");
+   check(local,"document.querySelector('#lines .active')?.textContent==='three'","Verse restored from app storage");
+   js(local,"render('Settings')");
    js(local,"document.querySelector('#mods .switch').click()");
    check(player,"document.querySelector('#veyrion-player-accent')?.textContent.includes('#8be9fd')","worker color applied");
    js(local,"document.querySelector('#mods .switch').click()");

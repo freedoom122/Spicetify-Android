@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['studio/**','.github/workflows/studio.yml']
+    paths: ['studio/**','assets/**','*.java','.github/workflows/studio.yml']
 permissions:
   actions: read
   packages: read
@@ -34,12 +34,31 @@ jobs:
             17
             25
             21
-      - name: Load verified Verse bundle
+      - name: Retrieve the pinned Verse bundle
+        id: bundle
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52378728422 -R "$GITHUB_REPOSITORY" -n Verse-Morphe -D verse
-          python3 studio/assemble.py manager verse/patches/build/libs/patches-1.4.0.mpp
+          if gh run download 52378728422 -R "$GITHUB_REPOSITORY" -n Verse-Morphe -D verse; then
+            python3 studio/assemble.py manager verse/patches/build/libs/patches-1.4.0.mpp
+          else
+            echo "rebuild=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.bundle.outputs.rebuild == 'true'
+        with:
+          repository: spicetify/morphe-patches
+          ref: a4741a4f71a01f35c1b99d6a29db5ed12269d05e
+          path: upstream
+          persist-credentials: false
+      - name: Rebuild Verse from pinned source when the artifact expires
+        if: steps.bundle.outputs.rebuild == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bash native/apply.sh upstream
+          (cd upstream && ./gradlew :extensions:extension:testDebugUnitTest --tests '*VerseTest' --no-daemon && ./gradlew buildAndroid --no-daemon)
+          python3 studio/assemble.py manager upstream/patches/build/libs/patches-1.4.0.mpp --built-from-source
       - name: Build Studio
         working-directory: manager
         env:
@@ -118,6 +137,13 @@ jobs:
           python3 -c 'import xml.etree.ElementTree as ET; print([e.get("text") for e in ET.parse("page.xml").iter("node") if e.get("text")])' || true
           adb logcat -d -s SpiceStudio:E AndroidRuntime:E | tail -65
           grep -q 'Verse ready' page.xml
+          grep -q '8 patches built in' page.xml
+          grep -q 'Sign in' page.xml
+          grep -q 'Plugins' page.xml
+          adb shell input swipe 380 1060 380 330 460
+          sleep 1
+          adb shell uiautomator dump /sdcard/page.xml >/dev/null
+          adb exec-out cat /sdcard/page.xml > page.xml
           python3 - <<'PY'
           import re, subprocess, xml.etree.ElementTree as ET
           node=next(e for e in ET.parse("page.xml").iter("node") if "Patcher & signing keys" in e.get("text",""))

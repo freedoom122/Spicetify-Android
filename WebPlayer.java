@@ -34,8 +34,10 @@ final class WebPlayer extends LinearLayout {
   address.setPadding(16,0,0,0);
   toolbar.addView(address,new LayoutParams(0,-2,1));
   page=new WebView(host);
-  toolbar.addView(button("Reload",v->reload()));
+  toolbar.addView(button("Lyrics",v->host.showPane("Verse")));
   toolbar.addView(button("Plugins",v->host.settings()));
+  address.setContentDescription("Player address. Tap to reload.");
+  address.setOnClickListener(v->reload());
   addView(toolbar,new LayoutParams(-1,-2));
   addView(page,new LayoutParams(-1,0,1));
   page.setBackgroundColor(0xff101010);
@@ -96,7 +98,7 @@ final class WebPlayer extends LinearLayout {
  private Button button(String text,View.OnClickListener listener){
   Button b=new Button(host,null,android.R.attr.borderlessButtonStyle);
   b.setText(text);b.setTextSize(13);b.setAllCaps(false);b.setTextColor(0xff1ed760);
-  b.setOnClickListener(listener);return b;
+  b.setMinWidth(0);b.setMinimumWidth(0);b.setOnClickListener(listener);return b;
  }
  private void dismissPermission(){
   PermissionRequest r=pending;pending=null;
@@ -121,6 +123,7 @@ final class WebPlayer extends LinearLayout {
   bringToFront();page.requestFocus();
  }
  void reload(){if(page.getUrl()==null||!allowed(Uri.parse(page.getUrl())))page.loadUrl("https://open.spotify.com/");else page.reload();}
+ boolean started(){return page.getUrl()!=null;}
  boolean back(){if(!page.canGoBack())return false;page.goBack();return true;}
  void destroy(){dismissPermission();page.stopLoading();removeView(page);page.destroy();}
  void resume(){page.onResume();}
