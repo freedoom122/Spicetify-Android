@@ -28,6 +28,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
+          cache: gradle
+          cache-dependency-path: manager/gradle/libs.versions.toml
           java-version: |
             17
             25
