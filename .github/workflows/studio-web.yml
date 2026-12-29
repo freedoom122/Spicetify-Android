@@ -47,6 +47,8 @@ jobs:
           "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass env:STOREPASS --out out/Spicetify.apk Studio.apk
           sed -i 's/android:targetPackage="com.veyrion.spice"/android:targetPackage="com.veyrion.spice.studio"/' tests/AndroidManifest.xml
           sed -i 's/setClassName("com.veyrion.spice",/setClassName("com.veyrion.spice.studio",/' tests/Probe.java
+          sed -i 's|tests/Probe.java|tests/Probe.java tests/StudioCheck.java|' tests/build.sh
+          sed -i '/result=Activity.RESULT_OK;/i\   StudioCheck.wrongPackage(this);note("PASS rejected an unrelated APK in Spotify setup");' tests/Probe.java
           bash tests/build.sh
       - name: Boot Android 15 and exercise plugin controls
         shell: bash
@@ -97,4 +99,14 @@ jobs:
           sleep 18
           adb shell am force-stop com.veyrion.spice.studio
           adb shell am instrument -w com.veyrion.spice.test/.Probe | tee "$RUNNER_TEMP/result.txt"
+          adb exec-out screencap -p > studio-check.png
+          grep -q 'PASS rejected an unrelated APK in Spotify setup' "$RUNNER_TEMP/result.txt"
+          grep -q 'PASS Verse restored from app storage' "$RUNNER_TEMP/result.txt"
           grep -q 'PASS player metadata cleared on login origin' "$RUNNER_TEMP/result.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-setup-check
+          path: studio-check.png
+          if-no-files-found: warn
