@@ -1,0 +1,137 @@
+name: Spicetify Studio
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['studio/**','.github/workflows/studio.yml']
+permissions:
+  actions: read
+  packages: read
+  contents: read
+concurrency:
+  group: studio-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MorpheApp/morphe-manager
+          ref: ca223034cd1af29af57800c97ac39839e186f474
+          path: manager
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+            21
+      - name: Load verified Verse bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52378728422 -R "$GITHUB_REPOSITORY" -n Verse-Morphe -D verse
+          python3 studio/assemble.py manager verse/patches/build/libs/patches-1.4.0.mpp
+      - name: Build Studio
+        working-directory: manager
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          _JAVA_OPTIONS: -Djava.awt.headless=true
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -PsignAsDebug -PnoProguard --no-daemon --max-workers=3 --console=plain
+          cp app/build/outputs/apk/release/*.apk ../Studio.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-build
+          path: Studio.apk
+          if-no-files-found: error
+  verify:
+    needs: studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Studio-build
+      - name: Verify the embedded patches on Android 15
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager "system-images;android-35;default;x86_64" "emulator" "platform-tools" >/dev/null
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME/Spice.avd"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/Spice.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/Spice.ini"
+          cat > "$ANDROID_AVD_HOME/Spice.avd/config.ini" <<'CONFIG'
+          AvdId = Spice
+          avd.ini.displayname = Spice
+          abi.type = x86_64
+          hw.cpu.arch = x86_64
+          hw.cpu.ncore = 4
+          hw.ramSize = 2048
+          hw.lcd.width = 720
+          hw.lcd.height = 1280
+          hw.lcd.density = 320
+          hw.gpu.enabled = yes
+          hw.gpu.mode = swiftshader_indirect
+          hw.keyboard = yes
+          hw.audioInput = no
+          hw.audioOutput = yes
+          hw.camera.back = none
+          hw.camera.front = none
+          image.sysdir.1 = system-images/android-35/default/x86_64/
+          tag.id = default
+          tag.display = Default
+          disk.dataPartition.size = 6442450944
+          fastboot.forceColdBoot = yes
+          CONFIG
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx Spice
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd Spice -no-metrics -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect > "$RUNNER_TEMP/boot.log" 2>&1 &
+          pid=$!
+          for attempt in {1..90}; do
+            kill -0 "$pid" || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
+            if timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail -30 "$RUNNER_TEMP/boot.log"; exit 1; }
+          adb shell input keyevent 82
+          adb install Studio.apk
+          adb shell monkey -p com.veyrion.spice.studio -c android.intent.category.LAUNCHER 1
+          for i in {1..18}; do
+            sleep 3
+            adb shell uiautomator dump /sdcard/page.xml >/dev/null || true
+            adb exec-out cat /sdcard/page.xml > page.xml || true
+            if grep -q 'Verse ready' page.xml; then break; fi
+            if grep -q 'could not load' page.xml; then break; fi
+          done
+          adb exec-out screencap -p > home.png
+          python3 -c 'import xml.etree.ElementTree as ET; print([e.get("text") for e in ET.parse("page.xml").iter("node") if e.get("text")])' || true
+          adb logcat -d -s SpiceStudio:E AndroidRuntime:E | tail -65
+          grep -q 'Verse ready' page.xml
+          python3 - <<'PY'
+          import re, subprocess, xml.etree.ElementTree as ET
+          node=next(e for e in ET.parse("page.xml").iter("node") if "Patcher & signing keys" in e.get("text",""))
+          a,b,c,d=map(int,re.findall(r'\d+',node.get("bounds")))
+          subprocess.run(["adb","shell","input","tap",str((a+c)//2),str((b+d)//2)],check=True)
+          PY
+          sleep 12
+          adb exec-out screencap -p > manager.png
+          adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep 'app.morphe.manager.MainActivity'
+          adb shell uiautomator dump /sdcard/manager.xml
+          adb exec-out cat /sdcard/manager.xml > manager.xml
+          grep -qi 'spotify' manager.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-checks
+          path: |
+            *.png
+            *.xml
