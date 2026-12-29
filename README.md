@@ -1,8 +1,10 @@
 # Spicetify Android
 
-## Spicetify Studio 5.0
+## Spicetify Studio 5.1
 
-Studio includes a modified Morphe Manager, the Verse patch bundle and the experimental web player in one Android app. It installs alongside 4.1. No separate patch manager or Spotify developer ID is needed.
+Tap **Sign in** for Spotify’s email login, **Open web player** to listen, or **Plugins** to manage scripts. Studio includes a modified Morphe Manager, the Verse patch bundle and an experimental web player. It uses the same package as Studio 5.0 and installs alongside 4.1. No separate patch manager or Spotify developer ID is needed.
+
+**Verse in the web player** lets you import a local UTF-8 .lrc file or paste timed text for the current song. Choose **Lyrics** from the toolbar, then **Add lyrics**. Timing adjustments are saved by track.
 
 **Native mode** requires your own stock Spotify **9.2.4.2644 ARM64** file. Studio prepares the app locally. You confirm installation and use the resulting Spotify app separately. Studio never includes the Spotify binary.
 
@@ -14,13 +16,13 @@ Read [Setup, limitations and source builds](STUDIO.md) before installing.
 
 For alternative setup with an existing manager and the separate patch bundle see [Verse](NATIVE.md).
 
-## Standalone WebView 4.1 · experimental
+## Experimental web player
 
 An independent Android app that opens Spotify's official web player in a dedicated WebView. Unaffiliated with Spotify and the Spicetify team.
 
 ## Listen
 
-Open the app and use Spotify’s email login. If the homepage has no login button, choose **Plugins → Sign in with Spotify**. The toolbar shows the current host, a reload action and **Plugins**. Sign out from Spotify’s menu. Sign-in cookies are stored by Android WebView. The app does not open a browser, require a separate Spotify installation, use a developer ID or request notification access.
+Open the player and use **Plugins → Sign in with Spotify**. The toolbar shows the current host, **Lyrics** and **Plugins**. Tap the host to reload. Sign out from Spotify’s menu. Sign-in cookies are stored by Android WebView. The app does not open a browser, require a separate Spotify installation, use a developer ID or request notification access.
 
 **Compatibility:** Spotify does not list Android WebView as a [supported browser](https://support.spotify.com/us/article/web-player-help/). Some devices may be unable to log in or play protected audio. Third-party sign-in redirects outside Spotify are blocked. The player can request a protected media identifier for licensed playback. All account, subscription and playback restrictions still apply. Background playback is not guaranteed.
 
@@ -43,7 +45,9 @@ Supported worker API:
 
 Desktop DOM, React, Cosmos, filesystem, network access, package imports and arbitrary desktop API calls are unsupported. The app applies supported effects through the packaged player adapter.
 
-## Build
+## Build the standalone web player
+
+For the full app, see the [Studio source build](STUDIO.md#source-and-verification). The commands here compile just the web player for the separate 4.1 package.
 
 Linux, Java 21, Android SDK platform 35 and Build Tools 35.0.0. Set ANDROID_HOME to your SDK. Use a private signing key and keep it for updates.
 
